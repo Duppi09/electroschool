@@ -59,5 +59,19 @@ if (which === 3) {
   const ng = add(20260, 66, 150, 'NOT'), rn = add(20210, 102, 150, 'R7', { 6: 330 }), dn = add(20222 + 4, 102, 168, 'D5');
   J(T(sa, 1), T(ng, 0)); J(T(ng, 1), T(rn, 0)); J(T(rn, 1), T(dn, 0)); J(T(dn, 1), T(gnd, 0));
 }
+if (which === 4) {
+  text(0, -36, 'Indukční čidlo 24 V → optočlen → obvod 5 V ze step-down měniče', 5);
+  text(0, -28, 'Klepnutím na čidlo přiblížíte kov. Optočlen galvanicky odděluje 24 V od 5 V. Klik na fotorezistor = osvětlení.', 3);
+  const g = add(20201, 6, 15, 'G1', { 6: 24 }), b1 = add(20282, 42, 6, 'B1'), r1 = add(20210, 72, 0, 'R1', { 6: '2k2' }), u1 = add(20275, 96, 18, 'U1');
+  const g0 = add(20202, 6, 90);
+  J(T(g, 0), T(b1, 0)); J(T(b1, 1), T(g, 1)); J(T(g, 1), T(g0, 0)); J(T(b1, 2), T(r1, 0)); J(T(r1, 1), T(u1, 0)); J(T(u1, 1), T(g, 1));
+  // 5 V strana: step-down z 24 V, výstup optočlenu spíná zelenou LED
+  const u2 = add(20280, 150, -24, 'U2', { 6: 5 }), r2 = add(20210, 186, 18, 'R2', { 6: 330 }), d1 = add(20223, 210, 18, 'D1');
+  J(T(g, 0), T(u2, 0)); J(T(u2, 1), T(g, 1)); J(T(u2, 2), T(r2, 0)); J(T(r2, 1), T(d1, 0)); J(T(d1, 1), T(u1, 2)); J(T(u1, 3), T(u2, 3));
+  // fotorezistor a tranzistor: soumrakové světlo na 5 V
+  const r3 = add(20210, 186, 60, 'R3', { 6: '10k' }), r4 = add(20271, 186, 84, 'R4'), r5 = add(20210, 210, 72, 'R5', { 6: '4k7' }, 3), q1 = add(20228, 234, 78, 'Q1'), r6 = add(20210, 240, 48, 'R6', { 6: 330 }), d2 = add(20222 + 4, 252, 48, 'D2');
+  J(T(u2, 2), T(r3, 0)); J(T(r3, 1), T(r4, 0)); J(T(r4, 1), T(u2, 3)); J(T(r3, 1), T(r5, 0)); J(T(r5, 1), T(q1, 1)); J(T(q1, 2), T(u2, 3));
+  J(T(u2, 2), T(r6, 0)); J(T(r6, 1), T(d2, 0)); J(T(d2, 1), T(q1, 0));
+}
 const res = ES.Real.rerouteSchema(doc, joins);
 print(ES.serializeCad(doc));

@@ -89,4 +89,33 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
 { const { doc, its } = mk([[20201, 0, 0, { t6: 12 }], [20210, 12, 0, { t6: 470 }], [20221, 24, 0, { t6: 5.1 }], [20202, 0, 30]],
     [[0, 0, 12, 0], [12, 12, 24, 12], [24, 0, 0, 12], [0, 12, 0, 30]]);
   const st = run(doc, 0.1); ok(near(-res(st, its[2]).V, 5.1, 0.35), 'Zenerova dioda (závěrně) drží ' + (-res(st, its[2]).V).toFixed(2) + ' V'); }
+
+// 14) optočlen: LED přes 1 kΩ z 5 V, výstup spíná LED na 12 V
+{ const { doc, its } = mk([[20201, 0, 0, { t6: 5 }], [20242, 12, 0], [20210, 24, 0, { t6: '1k' }], [20275, 48, 0], [20201, 90, 0, { t6: 12 }], [20210, 102, 0, { t6: '1k' }], [20222, 114, 0], [20202, 0, 40], [20202, 90, 40]],
+    [[0, 0, 12, 0], [12, 12, 24, 0], [24, 12, 48, 0], [48, 12, 0, 12], [0, 12, 0, 40], [90, 0, 102, 0], [102, 12, 114, 0], [114, 12, 60, 0], [60, 12, 90, 12], [90, 12, 90, 40]]);
+  let st = run(doc, 0.1); ok(res(st, its[6]).I < 1e-4, 'optočlen: bez proudu LED je výstup rozepnutý');
+  ES.simPress(st, its[1], true); for (let i = 0; i < 5; i++) ES.simStep(st, 0.04);
+  const If = res(st, its[3]).If, I = res(st, its[6]).I; ok(If > 0.003 && If < 0.005 && I > 0.003, 'optočlen: LED ' + (If * 1000).toFixed(1) + ' mA → výstupní LED ' + (I * 1000).toFixed(1) + ' mA'); }
+// 15) měniče: step-down 12 → 5 V, step-up 5 → 12 V, zátěž 100 Ω
+for (const [code, vin, vset, nm] of [[20280, 12, 5, 'step-down'], [20281, 5, 12, 'step-up']]) {
+  const { doc, its } = mk([[20201, 0, 0, { t6: vin }], [code, 30, 0, { t6: vset }], [20210, 66, 0, { t6: 100, t8: 2 }], [20202, 0, 40]],
+    [[0, 0, 30, 0], [30, 12, 0, 12], [48, 0, 66, 0], [66, 12, 48, 12], [0, 12, 0, 40]]);
+  const st = run(doc, 0.1), r = res(st, its[1]), Pin = vin * r.ii, Pout = r.V * r.io;
+  ok(near(r.V, vset, 0.05) && near(Pout / Pin, 0.9, 0.03), nm + ': ' + vin + ' V → ' + r.V.toFixed(2) + ' V, výkon ' + Pout.toFixed(2) + ' W, vstup ' + (r.ii * 1000).toFixed(0) + ' mA (účinnost ' + Math.round(Pout / Pin * 100) + ' %)');
+}
+{ const { doc, its } = mk([[20201, 0, 0, { t6: 4 }], [20280, 30, 0, { t6: 5 }], [20210, 66, 0, { t6: 100 }], [20202, 0, 40]], [[0, 0, 30, 0], [30, 12, 0, 12], [48, 0, 66, 0], [66, 12, 48, 12], [0, 12, 0, 40]]);
+  const st = run(doc, 0.1); ok(res(st, its[1]).V < 0.1, 'step-down při 4 V na vstupu nenaběhne'); }
+// 16) fotorezistor GL5528 v děliči: tma vs. den
+{ const { doc, its } = mk([[20201, 0, 0, { t6: 5 }], [20210, 12, 0, { t6: '10k' }], [20271, 12, 24], [20202, 0, 50]], [[0, 0, 12, 0], [12, 12, 12, 24], [12, 36, 0, 12], [0, 12, 0, 50]]);
+  const st = run(doc, 0.05), vDay = res(st, its[2]).V; for (let i = 0; i < 2; i++) ES.simPress(st, its[2], true); ES.simStep(st, 0.04);
+  const vDark = res(st, its[2]).V; ok(vDay < 0.5 && vDark > 4.5, 'GL5528: den ' + vDay.toFixed(2) + ' V, tma ' + vDark.toFixed(2) + ' V na fotorezistoru'); }
+// 17) indukční čidlo PNP 24 V spíná LED; bez kovu nic, při 5 V nefunguje
+for (const U of [24, 5]) {
+  const { doc, its } = mk([[20201, 0, 0, { t6: U }], [20282, 30, 0], [20210, 60, 0, { t6: '2k2' }], [20222, 60, 15], [20202, 0, 50]],
+    [[0, 0, 30, 0], [30, 24, 0, 12], [45, 12, 60, 0], [60, 12, 60, 15], [60, 27, 0, 12], [0, 12, 0, 50]]);
+  const st = run(doc, 0.1), off = res(st, its[3]).I; ES.simPress(st, its[1], true); for (let i = 0; i < 3; i++) ES.simStep(st, 0.04);
+  const on = res(st, its[3]).I;
+  if (U === 24) ok(off < 1e-5 && on > 0.008, 'indukční čidlo PNP 24 V: bez kovu ' + (off * 1000).toFixed(2) + ' mA, s kovem LED ' + (on * 1000).toFixed(1) + ' mA');
+  else ok(on < 1e-5, 'indukční čidlo při 5 V nesepne (potřebuje 10–30 V)');
+}
 print(fails ? fails + ' CHYB' : 'VŠE OK');

@@ -6,8 +6,8 @@
 const ES = root.ES;
 const INK = '#1d1d1f';
 const E = {};
-const C = { src: 'Zdroje a měření', pas: 'Pasivní součástky', semi: 'Polovodiče', sw: 'Spínače a relé', out: 'Výstupy', logic: 'Logická hradla (5 V)', ard: 'Arduino' };
-const NORM = { [C.src]: 'značky ČSN EN 60617', [C.pas]: 'ČSN EN 60617-4', [C.semi]: 'ČSN EN 60617-5', [C.sw]: 'ČSN EN 60617-7', [C.out]: 'ČSN EN 60617-8', [C.logic]: 'ČSN EN 60617-12 (obdélníkové značky)', [C.ard]: 'Uno, Nano, Mega 2560 – program dvojklikem' };
+const C = { mod: 'Moduly a čidla', src: 'Zdroje a měření', pas: 'Pasivní součástky', semi: 'Polovodiče', sw: 'Spínače a relé', out: 'Výstupy', logic: 'Logická hradla (5 V)', ard: 'Arduino' };
+const NORM = { [C.mod]: 'měniče DC/DC (LM2596, MT3608), čidla 10–30 V DC dle ČSN EN 60947-5-2', [C.src]: 'značky ČSN EN 60617', [C.pas]: 'ČSN EN 60617-4', [C.semi]: 'ČSN EN 60617-5', [C.sw]: 'ČSN EN 60617-7', [C.out]: 'ČSN EN 60617-8', [C.logic]: 'ČSN EN 60617-12 (obdélníkové značky)', [C.ard]: 'Uno, Nano, Mega 2560 – program dvojklikem' };
 
 // ------------------------------------------------------------ hodnoty s předponami SI
 const MULT = { p: 1e-12, n: 1e-9, u: 1e-6, 'µ': 1e-6, m: 1e-3, '': 1, k: 1e3, K: 1e3, M: 1e6, G: 1e9 };
@@ -85,7 +85,7 @@ el(20210, C.pas, { name: 'Rezistor', pre: 'R', sub: 'res', params: [[6, 'Odpor (
 el(20211, C.pas, { name: 'Potenciometr', pre: 'RP', sub: 'pot', click: 'adjust', terms: [[0, 0], [0, 12], [6, 6]], bbox: [-6, -3, 9, 15], params: [[6, 'Odpor (Ω)', '10k'], [7, 'Poloha jezdce (%)', '50']],
   draw(c, it, d, S, T, sim) { resBox(c, 2, 10); const p = S.r ? S.r.pos : Math.min(1, Math.max(0, si(it.t[7], 50) / 100)), y = 2.4 + 7.2 * p; c.beginPath(); c.moveTo(6, 6); c.lineTo(4, 6); c.lineTo(4, y); c.stroke(); arrow(c, 4, y, 1.4, y, 1);
     labels(T, it, fmt(si(it.t[6], 10000), 'Ω')); if (S.sim) T.push([6.5, 9.5, Math.round((1 - p) * 100) + ' %', 2, 'left', '#0b4aa8']); } });
-el(20212, C.pas, { name: 'Fotorezistor (LDR)', pre: 'R', sub: 'ldr', click: 'adjust',
+el(20212, C.pas, { name: 'Fotorezistor (LDR)', pre: 'R', sub: 'ldr', click: 'adjust', params: [[6, 'Odpor při 10 lx (Ω)', '12k'], [7, 'Strmost γ', '0.7'], [8, 'Odpor ve tmě (Ω)', '1M']],
   draw(c, it, d, S, T) { resBox(c, 3, 9); arrow(c, 5, 2, 1.8, 4.6, 0.9); arrow(c, 5, 4.6, 1.8, 7.2, 0.9); labels(T, it, 'LDR'); if (S.r) T.push([3.5, 10, S.r.lvlName, 2, 'left', '#0b4aa8']); } });
 el(20213, C.pas, { name: 'Termistor NTC', pre: 'RT', sub: 'ntc', click: 'adjust', params: [[6, 'Odpor při 25 °C (Ω)', '10k']],
   draw(c, it, d, S, T) { resBox(c, 3, 9); c.beginPath(); c.moveTo(-3.6, 10); c.lineTo(-2.6, 10); c.lineTo(2.6, 2); c.stroke(); txt(c, '−t°', 3.6, 9.6, 1.9, INK, 'left'); labels(T, it, fmt(si(it.t[6], 10000), 'Ω'), 4.2); if (S.r) T.push([3.5, 2.5, S.r.lvlName, 2, 'left', '#0b4aa8']); } });
@@ -168,6 +168,48 @@ el(20254, C.out, { name: 'RGB LED (společná katoda)', pre: 'D', sub: 'rgb', te
   draw(c, it, d, S, T) { const r = S.r, k = r ? r.rgb : [0, 0, 0], col = 'rgb(' + k.map(x => Math.round(255 * Math.min(1, x))).join(',') + ')', on = k.some(x => x > 0.03);
     if (on) glow(c, 3, 6, 7, col, 0.4 + Math.max(...k)); line(c, 0, 0, 0, 3); line(c, 3, 0, 3, 3); line(c, 6, 0, 6, 3); line(c, 3, 9, 3, 12); circ(c, 3, 6, 3.4, on ? col : '#fff');
     txt(c, 'R', -0.4, 1.4, 1.5, '#d92b2b', 'right'); txt(c, 'G', 4, 1.4, 1.5, '#1c9c3c', 'left'); txt(c, 'B', 6.8, 1.4, 1.5, '#2b5fd9', 'left'); if (r && r.burnt) burntMark(c, 3, 6); T.push([-1, 7, name(it), 2.4, 'right']); } });
+
+// --- fotorezistory (R = R10 · (E/10 lx)^−γ) a fototranzistor
+const LDRS = [[20270, 'Fotorezistor GL5516 (5–10 kΩ)', '7.5k', '0.6', '500k'], [20271, 'Fotorezistor GL5528 (10–20 kΩ)', '15k', '0.7', '1M'], [20272, 'Fotorezistor GL5537 (20–30 kΩ)', '25k', '0.75', '2M'], [20273, 'Fotorezistor GL5549 (100–200 kΩ)', '150k', '0.9', '20M']];
+const ldrDraw = (c, it, d, S, T) => { resBox(c, 3, 9); arrow(c, 5, 2, 1.8, 4.6, 0.9); arrow(c, 5, 4.6, 1.8, 7.2, 0.9); labels(T, it, d.short); if (S.r) T.push([3.5, 10, S.r.lvlName, 2, 'left', '#0b4aa8']); };
+for (const [code, nm, r10, g, rd] of LDRS) el(code, C.pas, { name: nm, pre: 'R', sub: 'ldr', click: 'adjust', short: nm.split(' ')[1], defaults: { 6: r10, 7: g, 8: rd }, params: [[6, 'Odpor při 10 lx (Ω)', r10], [7, 'Strmost γ', g], [8, 'Odpor ve tmě (Ω)', rd]], draw: ldrDraw });
+el(20274, C.semi, { name: 'Fototranzistor', pre: 'Q', sub: 'phtr', click: 'adjust', terms: [[6, 0], [6, 12]], bbox: [-6, -3, 9, 15],
+  draw(c, it, d, S, T) { circ(c, 4.4, 6, 4.2); c.save(); c.lineWidth = 0.6; line(c, 3, 3.4, 3, 8.6); c.restore(); line(c, 3, 4.6, 6, 2.4); line(c, 6, 2.4, 6, 0); arrow(c, 3, 7.4, 5.6, 9.3, 1.1); line(c, 5.6, 9.3, 6, 9.6); line(c, 6, 9.6, 6, 12);
+    arrow(c, -2.4, 2.4, 1.6, 4.8, 0.9); arrow(c, -2.4, 4.6, 1.6, 7, 0.9); txt(c, 'C', 7.2, 1.2, 1.7, '#555', 'left'); txt(c, 'E', 7.2, 11, 1.7, '#555', 'left');
+    T.push([-3, 9.5, name(it), 2.4, 'right']); if (S.r) T.push([9, 6, S.r.lvlName, 2, 'left', '#0b4aa8']); } });
+// --- optočlen (LED + fototranzistor, galvanicky oddělené)
+el(20275, C.semi, { name: 'Optočlen PC817', pre: 'U', sub: 'opto', terms: [[0, 0], [0, 12], [12, 0], [12, 12]], bbox: [-6, -3, 15, 15], params: [[6, 'Proudový přenos CTR (%)', '100']],
+  draw(c, it, d, S, T) { const r = S.r, on = r && r.If > 0.002;
+    c.save(); c.setLineDash([0.8, 0.6]); c.strokeRect(-3.4, 1.4, 17.8, 9.2); c.restore();
+    if (on) glow(c, 0, 6, 4, '#ff6a3d', 0.4 + Math.min(1, r.If / 0.01));
+    diodeSym(c, 6, false, on ? '#ff6a3d' : null); arrow(c, 2.4, 5.2, 6.2, 5.2, 0.9); arrow(c, 2.4, 7, 6.2, 7, 0.9);
+    c.save(); c.lineWidth = 0.6; line(c, 8.4, 3.6, 8.4, 8.4); c.restore(); line(c, 8.4, 4.6, 12, 2.6); line(c, 12, 2.6, 12, 0); arrow(c, 8.4, 7.4, 11.6, 9.2, 1); line(c, 11.6, 9.2, 12, 9.5); line(c, 12, 9.5, 12, 12);
+    txt(c, 'A', -1.2, 1.2, 1.6, '#555', 'right'); txt(c, 'K', -1.2, 11, 1.6, '#555', 'right'); txt(c, 'C', 13.2, 1.2, 1.6, '#555', 'left'); txt(c, 'E', 13.2, 11, 1.6, '#555', 'left');
+    if (r && r.burnt) burntMark(c, 0, 6); T.push([6, -1.4, name(it), 2.2, 'center']); } });
+// --- moduly: měniče DC/DC a indukční čidla
+const convDraw = (c, it, d, S, T) => { const r = S.r;
+  c.fillStyle = r && r.on ? '#e8f4ff' : '#fff'; c.fillRect(2, 1.5, 14, 9); c.strokeRect(2, 1.5, 14, 9);
+  line(c, 0, 0, 2, 0); line(c, 0, 0, 0, 1.5); line(c, 0, 12, 0, 10.5); line(c, 0, 12, 2, 12); line(c, 18, 0, 16, 0); line(c, 18, 0, 18, 1.5); line(c, 18, 12, 18, 10.5); line(c, 18, 12, 16, 12);
+  line(c, 0, 1.5, 2, 1.5); line(c, 0, 10.5, 2, 10.5); line(c, 18, 1.5, 16, 1.5); line(c, 18, 10.5, 16, 10.5);
+  line(c, 2, 10.5, 16, 1.5); txt(c, '=', 5.5, 4, 2.6); txt(c, '=', 12.5, 8.2, 2.6); txt(c, d.boost ? '↑' : '↓', 12.6, 4, 2.6, '#0b4aa8');
+  txt(c, '+', -1.2, 0, 1.8, '#555', 'right'); txt(c, '−', -1.2, 12, 1.8, '#555', 'right'); txt(c, '+', 19.2, 0, 1.8, '#555', 'left'); txt(c, '−', 19.2, 12, 1.8, '#555', 'left');
+  txt(c, 'IN', 3.2, 9, 1.3, '#777', 'left'); txt(c, 'OUT', 14.8, 3, 1.3, '#777', 'right');
+  T.push([9, -1.6, name(it) + '  ' + (d.boost ? 'step-up' : 'step-down') + ' ' + fmt(si(it.t[6], d.boost ? 12 : 5), 'V'), 2.1, 'center']);
+  if (r) T.push([9, 13.8, fmt(r.vin || 0, 'V') + ' → ' + fmt(r.V || 0, 'V') + ', ' + fmt(r.io || 0, 'A'), 1.9, 'center', '#0b4aa8']); };
+el(20280, C.mod, { name: 'Měnič step-down (snižující, LM2596)', pre: 'U', sub: 'conv', boost: false, terms: [[0, 0], [0, 12], [18, 0], [18, 12]], bbox: [-3, -4, 21, 16], params: [[6, 'Výstupní napětí (V)', '5']], draw: convDraw });
+el(20281, C.mod, { name: 'Měnič step-up (zvyšující, MT3608)', pre: 'U', sub: 'conv', boost: true, terms: [[0, 0], [0, 12], [18, 0], [18, 12]], bbox: [-3, -4, 21, 16], params: [[6, 'Výstupní napětí (V)', '12']], draw: convDraw });
+const proxDraw = (c, it, d, S, T) => { const r = S.r, on = r && r.on;
+  line(c, 0, 0, 0, 4); line(c, 0, 20, 0, 24); line(c, 12, 12, 15, 12);
+  c.fillStyle = '#fff'; c.fillRect(-3, 4, 15, 16); c.strokeRect(-3, 4, 15, 16);
+  c.beginPath(); c.moveTo(4.5, 7.5); c.lineTo(8, 12); c.lineTo(4.5, 16.5); c.lineTo(1, 12); c.closePath(); c.stroke(); txt(c, 'Fe', 4.5, 12.1, 1.9);
+  c.fillStyle = on ? '#ffb02e' : '#7a5a20'; c.beginPath(); c.arc(10, 6.4, 0.9, 0, 7); c.fill();
+  // aktivní plocha a kovový předmět
+  line(c, 12, 6, 12, 18); if (r && r.target) { c.fillStyle = '#9aa3ad'; c.fillRect(13.4, 7, 2.6, 10); c.strokeRect(13.4, 7, 2.6, 10); }
+  txt(c, 'BN', 0.9, 2, 1.5, '#7a4a22', 'left'); txt(c, 'BU', 0.9, 22.4, 1.5, '#2f80ed', 'left'); txt(c, 'BK', 13, 10.4, 1.5, '#111', 'left');
+  T.push([-4, 10, name(it), 2.4, 'right']); T.push([-4, 13, (d.npn ? 'NPN' : 'PNP') + ' NO', 1.9, 'right', '#0b4aa8']);
+  if (r) T.push([-4, 16, r.target ? 'kov u čidla' : 'bez kovu', 1.9, 'right', r.target ? '#c25400' : '#777']); };
+el(20282, C.mod, { name: 'Indukční přibližovací čidlo PNP NO (10–30 V DC)', pre: 'B', sub: 'prox', click: 'toggle', npn: false, terms: [[0, 0], [0, 24], [15, 12]], bbox: [-6, -3, 18, 27], draw: proxDraw });
+el(20283, C.mod, { name: 'Indukční přibližovací čidlo NPN NO (10–30 V DC)', pre: 'B', sub: 'prox', click: 'toggle', npn: true, terms: [[0, 0], [0, 24], [15, 12]], bbox: [-6, -3, 18, 27], draw: proxDraw });
 
 // --- logická hradla (napájená implicitně 5 V)
 const GATES = [[20260, 'NOT (invertor)', 'not', '1', 1, true], [20261, 'AND (součin)', 'and', '&', 2, false], [20262, 'OR (součet)', 'or', '≥1', 2, false],
@@ -333,8 +375,10 @@ function dexp(x) { return x > 80 ? Math.exp(80) * (1 + x - 80) : Math.exp(x); }
 function dexpD(x) { return x > 80 ? Math.exp(80) : Math.exp(x); }
 const ledVf = it => (LEDC[parseInt(it.t[4]) || 0] || LEDC[0])[2];
 const LED_N = 2;
+// fotorezistor: R = R10 · (E / 10 lx)^−γ, ve tmě R_tma
+const ldrR = (it, l) => { const lx = LUX[l][1], R10 = si(it.t[6], 12000), g = si(it.t[7], 0.7), Rd = si(it.t[8], 1e6); return lx <= 0 ? Rd : Math.min(Rd, R10 * Math.pow(lx / 10, -g)); };
 const isOf = vf => 0.02 / Math.exp(vf / (LED_N * VT));
-const LDR = [['světlo', 800], ['šero', 12000], ['tma', 300000]], NTC = [['20 °C', 20], ['50 °C', 50], ['90 °C', 90]];
+const LUX = [['tma (0 lx)', 0], ['šero (10 lx)', 10], ['místnost (100 lx)', 100], ['den (1 000 lx)', 1000], ['slunce (10 000 lx)', 10000]], NTC = [['20 °C', 20], ['50 °C', 50], ['90 °C', 90]];
 
 E.start = function (st) {
   const comps = st.comps.filter(c => c.d.kind === 'el'); if (!comps.length) return null;
@@ -350,10 +394,12 @@ E.start = function (st) {
 E.press = function (st, c, down, latch, part) {
   const S = st.elec; if (!S) return false; const u = c.it.uid, sub = c.d.sub;
   if (sub === 'push' || sub === 'pushnc') { if (latch) { if (down) S.sw[u] = !S.sw[u]; } else S.sw[u] = down; return true; }
-  if (!down) return ['toggle', 'spdt', 'reed', 'pot', 'ldr', 'ntc', 'fuse'].includes(sub);
+  if (!down) return ['toggle', 'spdt', 'reed', 'pot', 'ldr', 'ntc', 'fuse', 'phtr', 'prox'].includes(sub);
   if (sub === 'toggle' || sub === 'spdt' || sub === 'reed') { S.sw[u] = !S.sw[u]; return true; }
   if (sub === 'pot') { S.pos[u] = Math.min(1, Math.max(0, Math.round(((S.pos[u] || 0) + (part === 0 ? -0.1 : 0.1)) * 10) / 10)); return true; }
-  if (sub === 'ldr' || sub === 'ntc') { S.lvl[u] = ((S.lvl[u] || 0) + 1) % 3; return true; }
+  if (sub === 'ntc') { S.lvl[u] = ((S.lvl[u] || 0) + 1) % 3; return true; }
+  if (sub === 'ldr' || sub === 'phtr') { const l = S.lvl[u] === undefined ? 3 : S.lvl[u]; S.lvl[u] = (l + 1) % LUX.length; return true; }
+  if (sub === 'prox') { S.sw[u] = !S.sw[u]; return true; }
   if (sub === 'fuse') { if (S.burnt[u]) { S.burnt[u] = false; st.msg = 'Pojistka ' + (c.it.t[0] || '') + ' vyměněna.'; } return true; }
   return false;
 };
@@ -372,6 +418,7 @@ function solveAll(st, S, dt) {
   const node = n => { if (n === undefined || n === ref) return -1; let k = idx.get(n); if (k === undefined) { k = N++; idx.set(n, k); } return k; };
   for (const c of comps) c.tn.forEach((n, i) => { if (c.d.sub !== 'board' || cnt.get(n) > 1 || n === ref) node(n); });
   for (const c of comps) if (c.d.sub === 'board') { const B = BOARDS[c.d.board]; for (const k of ['GND', '5V', '3V3']) if (B.idx[k] !== undefined) node(net(c, B.idx[k])); }
+  for (const c of comps) if (c.d.sub === 'opto' || c.d.sub === 'phtr') node('b' + c.it.uid);
   const nd = n => n === undefined || n === ref ? -1 : idx.has(n) ? idx.get(n) : -2;
   const Vof = n => n === ref ? 0 : (S.V.get(n) || 0);
   const bds = new Map(S.boards.map(b => [b.c, b]));
@@ -398,6 +445,19 @@ function solveAll(st, S, dt) {
       for (let k = 0; k < N; k++) A[k][k] += GMIN;
       const L = iter === 0; let djv = 0;
       const setJ = (k, v) => { djv = Math.max(djv, Math.abs(v - (S.jv[k] || 0))); S.jv[k] = v; };
+      // tranzistor (Ebersův–Mollův model); p = 1 NPN, −1 PNP
+      const bjt = (nC, nB, nE, p, bf, u) => {
+        const br = 2, Is = 1e-14, vc = VT * Math.log(VT / (Math.SQRT2 * Is));
+        let vbe = p * (Vof(nB) - Vof(nE)), vbc = p * (Vof(nB) - Vof(nC));
+        vbe = pnjlim(vbe, S.jv[u + 'be'] || 0, VT, vc); vbc = pnjlim(vbc, S.jv[u + 'bc'] || 0, VT, vc); setJ(u + 'be', vbe); setJ(u + 'bc', vbc);
+        const ebe = dexp(vbe / VT), ebc = dexp(vbc / VT), dbe = Is / VT * dexpD(vbe / VT), dbc = Is / VT * dexpD(vbc / VT);
+        const Ic = Is * (ebe - ebc) - Is / br * (ebc - 1), Ib = Is / bf * (ebe - 1) + Is / br * (ebc - 1);
+        const gcbe = dbe, gcbc = -dbc - dbc / br, gbbe = dbe / bf, gbbc = dbc / br;
+        // proud opouštějící uzel do prvku: sgn·p·(I0 + ge·(vbe−vbe0) + gc·(vbc−vbc0)), vbe = p(Vb−Ve), vbc = p(Vb−Vc)
+        const row = (nr, I0, ge, gc, sg) => leave(nr, [[nB, sg * (ge + gc)], [nE, -sg * ge], [nC, -sg * gc]], sg * p * (I0 - ge * vbe - gc * vbc));
+        row(nC, Ic, gcbe, gcbc, 1); row(nB, Ib, gbbe, gbbc, 1); row(nE, Ic + Ib, gcbe + gbbe, gcbc + gbbc, -1);
+        stampG(nC, nE, GMIN); if (L) links.push([nB, nE], [nC, nE]);
+      };
       for (const c of comps) {
         const d = c.d, u = c.it.uid, t = c.it.t, n0 = net(c, 0), n1 = net(c, 1), sub = d.sub;
         const lk = (a, b2) => { if (L) links.push([a, b2]); };
@@ -409,7 +469,7 @@ function solveAll(st, S, dt) {
           case 'am': stampG(n0, n1, 1000); lk(n0, n1); break;
           case 'res': if (!S.burnt[u]) { stampG(n0, n1, 1 / Math.max(1e-3, si(t[6], 1000))); lk(n0, n1); } break;
           case 'pot': { const Rt = Math.max(1, si(t[6], 10000)), p = S.pos[u] || 0; stampG(n0, net(c, 2), 1 / (Rt * p + 0.5)); stampG(net(c, 2), n1, 1 / (Rt * (1 - p) + 0.5)); lk(n0, net(c, 2)); lk(n1, net(c, 2)); break; }
-          case 'ldr': stampG(n0, n1, 1 / LDR[S.lvl[u] || 0][1]); lk(n0, n1); break;
+          case 'ldr': stampG(n0, n1, 1 / ldrR(c.it, S.lvl[u] === undefined ? 3 : S.lvl[u])); lk(n0, n1); break;
           case 'ntc': { const T = NTC[S.lvl[u] || 0][1] + 273.15; stampG(n0, n1, 1 / (si(t[6], 10000) * Math.exp(3950 * (1 / T - 1 / 298.15)))); lk(n0, n1); break; }
           case 'cap': case 'ecap': if (dt > 0) { const g = si(t[6], sub === 'cap' ? 1e-7 : 1e-3) / dt; stampG(n0, n1, g); inj(n0, g * (S.capV[u] || 0)); inj(n1, -g * (S.capV[u] || 0)); lk(n0, n1); } break;
           case 'ind': { const Rw = Math.max(0.01, si(t[7], 1)); if (dt > 0) { const g = 1 / (Rw + si(t[6], 0.01) / dt), Ip = S.indI[u] || 0, k = (si(t[6], 0.01) / dt) * g; stampG(n0, n1, g); inj(n0, -Ip * k); inj(n1, Ip * k); } else stampG(n0, n1, 1 / Rw); lk(n0, n1); break; }
@@ -441,17 +501,37 @@ function solveAll(st, S, dt) {
           }
           case 'npn': case 'pnp': {
             if (S.burnt[u]) break;
-            const p = sub === 'npn' ? 1 : -1, nC = sub === 'npn' ? net(c, 0) : net(c, 2), nB = net(c, 1), nE = sub === 'npn' ? net(c, 2) : net(c, 0);
-            const bf = Math.max(1, si(t[6], 200)), br = 2, Is = 1e-14, vc = VT * Math.log(VT / (Math.SQRT2 * Is));
-            let vbe = p * (Vof(nB) - Vof(nE)), vbc = p * (Vof(nB) - Vof(nC));
-            vbe = pnjlim(vbe, S.jv[u + 'be'] || 0, VT, vc); vbc = pnjlim(vbc, S.jv[u + 'bc'] || 0, VT, vc); setJ(u + 'be', vbe); setJ(u + 'bc', vbc);
-            const ebe = dexp(vbe / VT), ebc = dexp(vbc / VT), dbe = Is / VT * dexpD(vbe / VT), dbc = Is / VT * dexpD(vbc / VT);
-            const Ic = Is * (ebe - ebc) - Is / br * (ebc - 1), Ib = Is / bf * (ebe - 1) + Is / br * (ebc - 1);
-            const gcbe = dbe, gcbc = -dbc - dbc / br, gbbe = dbe / bf, gbbc = dbc / br;
-            // proud opouštějící uzel do prvku: sgn·p·(I0 + ge·(vbe−vbe0) + gc·(vbc−vbc0)), vbe = p(Vb−Ve), vbc = p(Vb−Vc)
-            const row = (nr, I0, ge, gc, sg) => leave(nr, [[nB, sg * (ge + gc)], [nE, -sg * ge], [nC, -sg * gc]], sg * p * (I0 - ge * vbe - gc * vbc));
-            row(nC, Ic, gcbe, gcbc, 1); row(nB, Ib, gbbe, gbbc, 1); row(nE, Ic + Ib, gcbe + gbbe, gcbc + gbbc, -1);
-            stampG(nC, nE, GMIN); lk(nB, nE); lk(nC, nE);
+            const p = sub === 'npn' ? 1 : -1;
+            bjt(sub === 'npn' ? net(c, 0) : net(c, 2), net(c, 1), sub === 'npn' ? net(c, 2) : net(c, 0), p, Math.max(1, si(t[6], 200)), u);
+            break;
+          }
+          case 'opto': { // LED → proud báze vnitřního fototranzistoru (CTR)
+            if (S.burnt[u]) break;
+            const na = net(c, 0), nk = net(c, 1), nb = 'b' + u, bf = 200, kcc = Math.max(0.01, si(t[6], 100) / 100) / bf;
+            const Is = isOf(1.2), nvt = LED_N * VT, vc = nvt * Math.log(nvt / (Math.SQRT2 * Is));
+            let v = pnjlim(Vof(na) - Vof(nk), S.jv[u + 'd'] || 0, nvt, vc); setJ(u + 'd', v);
+            const I = Is * (dexp(v / nvt) - 1) + GMIN * v, g = Is / nvt * dexpD(v / nvt) + GMIN;
+            stampG(na, nk, g); inj(na, -(I - g * v)); inj(nk, I - g * v); lk(na, nk);
+            leave(nb, [[na, -kcc * g], [nk, kcc * g]], -kcc * (I - g * v));
+            bjt(net(c, 2), nb, net(c, 3), 1, bf, u);
+            break;
+          }
+          case 'phtr': { // fototranzistor: světlo = proud báze
+            if (S.burnt[u]) break;
+            const nb = 'b' + u; inj(nb, LUX[S.lvl[u] === undefined ? 3 : S.lvl[u]][1] * 5e-9);
+            bjt(net(c, 0), nb, net(c, 1), 1, 200, u);
+            break;
+          }
+          case 'conv': { // měnič DC/DC: výstup = zdroj napětí, vstup odebírá P_out / η
+            const nIp = net(c, 0), nIm = net(c, 1), nOp = net(c, 2), nOm = net(c, 3), r = S.reg[u] || (S.reg[u] = { V: 0, I: 0 });
+            vsrc(nOp, nOm, r.V, 20); inj(nIp, -r.I); inj(nIm, r.I); stampG(nIp, nIm, 1e-4); stampG(nIm, nOm, 1000);
+            lk(nOp, nOm); lk(nIp, nIm); lk(nIm, nOm); if (L) srcNodes.push(nOp);
+            break;
+          }
+          case 'prox': { // indukční čidlo 3vodičové: BN (+), BU (−), BK výstup
+            const nBN = net(c, 0), nBU = net(c, 1), nBK = net(c, 2);
+            stampG(nBN, nBU, 1 / 2400); lk(nBN, nBU);
+            if (S.relay[u]) { if (d.npn) { stampG(nBK, nBU, 1); lk(nBK, nBU); } else { stampG(nBN, nBK, 1); lk(nBN, nBK); } }
             break;
           }
           case 'nmos': {
@@ -509,6 +589,17 @@ function solveAll(st, S, dt) {
       } else if (d.sub === 'relay') {
         const Uc = Math.abs(Vof(net(c, 0)) - Vof(net(c, 1))), Un = si(c.it.t[6], 5), was = !!S.relay[u], now = was ? Uc > 0.4 * Un : Uc > 0.7 * Un;
         if (now !== was) { S.relay[u] = now; changed = true; }
+      } else if (d.sub === 'conv') {
+        const r = S.reg[u], vin = Vof(net(c, 0)) - Vof(net(c, 1)), Vset = si(c.it.t[6], d.boost ? 12 : 5), vo = Vof(net(c, 2)) - Vof(net(c, 3));
+        let tv = 0;
+        if (d.boost) { if (vin >= 2) tv = Math.min(28, Math.max(Vset, vin - 0.4)); }
+        else if (vin >= 4.5) tv = Math.max(0, Math.min(Vset, vin - 1.5));
+        const io = Math.max(0, 20 * (r.V - vo)), ii = vin > 0.5 ? tv * io / (0.9 * vin) : 0, ni = 0.5 * r.I + 0.5 * ii;
+        if (Math.abs(tv - r.V) > 0.002 || Math.abs(ni - r.I) > 1e-5) { r.V = tv; r.I = ni; changed = true; }
+        r.vin = vin; r.io = io;
+      } else if (d.sub === 'prox') {
+        const vs = Vof(net(c, 0)) - Vof(net(c, 1)), ok = vs >= 10, on = ok && !!S.sw[u];
+        if (on !== !!S.relay[u]) { S.relay[u] = on; changed = true; }
       } else if (d.sub === 'reg') {
         const r = S.reg[u], vi = Vof(net(c, 0)) - Vof(net(c, 1)), tv = Math.max(0, Math.min(5, vi - 2)), io = Math.max(0, 5 * (r.V - (Vof(net(c, 2)) - Vof(net(c, 1)))));
         if (Math.abs(tv - r.V) > 0.005 || Math.abs(io - r.I) > 1e-5) { r.V = tv; r.I = io; changed = true; }
@@ -553,7 +644,7 @@ E.step = function (st, dt) {
       case 'bat': case 'dc': case 'sq': { const Ri = Math.max(1e-3, si(t[7], d.sub === 'bat' ? 0.5 : 0.05)); let U0 = si(t[6], d.sub === 'bat' ? 9 : 5); if (d.sub === 'sq') U0 = ((st.t * si(t[7], 1)) % 1) < 0.5 ? U0 : 0; r.I = d.sub === 'sq' ? (U0 - V) * 20 : (U0 - V) / Ri; if (Math.abs(r.I) > 3) live.push('ZKRAT zdroje ' + nm + ' (' + fmt(Math.abs(r.I), 'A') + ')'); break; }
       case 'am': r.I = V * 1000; break;
       case 'pot': r.pos = S.pos[u] || 0; break;
-      case 'ldr': r.lvlName = LDR[S.lvl[u] || 0][0]; break;
+      case 'ldr': { const l = S.lvl[u] === undefined ? 3 : S.lvl[u]; r.lvlName = LUX[l][0]; r.R = ldrR(c.it, l); r.I = V / r.R; break; }
       case 'ntc': r.lvlName = NTC[S.lvl[u] || 0][0]; break;
       case 'cap': case 'ecap': if (dt > 0) S.capV[u] = V; if (d.sub === 'ecap') { r.bad = V < -1; if (r.bad) live.push('Elektrolytický kondenzátor ' + nm + ' je přepólovaný!'); if (V > si(t[8], 16) * 1.05) live.push(nm + ': napětí ' + fmt(V, 'V') + ' je nad jmenovitým ' + fmt(si(t[8], 16), 'V')); } break;
       case 'ind': if (dt > 0) { const Rw = Math.max(0.01, si(t[7], 1)), L = si(t[6], 0.01), g = 1 / (Rw + L / dt); S.indI[u] = g * V + (L / dt) * g * (S.indI[u] || 0); } r.I = S.indI[u] || 0; break;
@@ -582,6 +673,19 @@ E.step = function (st, dt) {
         if (d.sub === 'seg7') { r.seg = {}; ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'dp'].forEach((k, i) => { r.seg[k] = I[i] > 0.001; }); } else r.rgb = I.map(x => Math.max(0, Math.min(1, x / 0.012)));
         r.burnt = !!S.burnt[u]; break;
       }
+      case 'opto': {
+        const If = S.burnt[u] ? 0 : isOf(1.2) * (dexp(V / (LED_N * VT)) - 1), vbe = S.jv[u + 'be'] || 0, vbc = S.jv[u + 'bc'] || 0;
+        r.If = If; r.I = If; r.Ic = S.burnt[u] ? 0 : 1e-14 * (dexp(vbe / VT) - dexp(vbc / VT)); r.Vce = Vn(c.tn[2]) - Vn(c.tn[3]); r.on = r.Ic > 1e-4; r.burnt = !!S.burnt[u];
+        if (!S.burnt[u] && If > 0.06) { S.burnt[u] = true; ev(u, 'Optočlen ' + nm + ': LED se spálila (' + fmt(If, 'A') + ', max. 50 mA) – zapojte rezistor.'); }
+        break;
+      }
+      case 'phtr': { const l = S.lvl[u] === undefined ? 3 : S.lvl[u], vbe = S.jv[u + 'be'] || 0, vbc = S.jv[u + 'bc'] || 0; r.lvlName = LUX[l][0]; r.Ic = 1e-14 * (dexp(vbe / VT) - dexp(vbc / VT)); r.I = r.Ic; r.V = Vn(c.tn[0]) - Vn(c.tn[1]); break; }
+      case 'conv': { const g = S.reg[u] || {}; r.vin = g.vin || 0; r.V = Vn(c.tn[2]) - Vn(c.tn[3]); r.io = g.io || 0; r.ii = g.I || 0; r.on = (g.V || 0) > 0.1;
+        if (r.io > (d.boost ? 2 : 3)) live.push('Měnič ' + nm + ' je přetížený (' + fmt(r.io, 'A') + ', max. ' + (d.boost ? 2 : 3) + ' A)');
+        if (!d.boost && r.vin > 40) live.push('Měnič ' + nm + ': vstupní napětí ' + fmt(r.vin, 'V') + ' je nad 40 V'); break; }
+      case 'prox': { r.on = !!S.relay[u]; r.target = !!S.sw[u]; r.vs = Vn(c.tn[0]) - Vn(c.tn[1]); r.I = r.on ? (d.npn ? Vn(c.tn[2]) - Vn(c.tn[1]) : Vn(c.tn[0]) - Vn(c.tn[2])) : 0;
+        if (r.on && Math.abs(r.I) > 0.2) live.push('Čidlo ' + nm + ': výstup přetížen (' + fmt(Math.abs(r.I), 'A') + ', max. 200 mA)');
+        if (r.target && r.vs < 10) live.push('Čidlo ' + nm + ' nemá napájení 10–30 V DC (' + fmt(r.vs, 'V') + ')'); break; }
       case 'npn': case 'pnp': case 'nmos': {
         const p = d.sub === 'pnp' ? -1 : 1, nC = c.tn[d.sub === 'pnp' ? 2 : 0], nB = c.tn[1], nE = c.tn[d.sub === 'pnp' ? 0 : 2];
         if (d.sub === 'nmos') { r.Vgs = Vn(nB) - Vn(nE); r.Vds = Vn(nC) - Vn(nE); const vov = r.Vgs - si(t[6], 2); r.on = vov > 0; r.I = !r.on ? 0 : r.Vds < vov ? 0.5 * (vov * r.Vds - r.Vds * r.Vds / 2) : 0.25 * vov * vov; }
@@ -625,11 +729,15 @@ E.probe = function (sim, it) {
     case 'vm': return nm + 'voltmetr ukazuje ' + fmt(r.V, 'V', 2);
     case 'am': return nm + 'ampérmetr ukazuje ' + fmt(r.I, 'A', 2);
     case 'pot': return nm + 'jezdec ' + Math.round((1 - r.pos) * 100) + ' % (klik do horní / dolní poloviny = posun jezdce)';
-    case 'ldr': return nm + r.lvlName + ' (klik = změna osvětlení), U = ' + U;
+    case 'ldr': return nm + r.lvlName + ' → ' + fmt(r.R || 0, 'Ω') + ' (klik = změna osvětlení), U = ' + U + ', I = ' + I;
     case 'ntc': return nm + r.lvlName + ' (klik = změna teploty), U = ' + U;
     case 'cap': case 'ecap': return nm + 'nabitý na ' + fmt(r.V, 'V', 2);
     case 'npn': case 'pnp': return nm + 'U_BE = ' + fmt(r.Vbe || 0, 'V') + ', U_CE = ' + fmt(r.Vce || 0, 'V') + ', I_B = ' + fmt(Math.abs(r.Ib || 0), 'A') + ', I_C = ' + fmt(Math.abs(r.Ic || 0), 'A') + (r.burnt ? ' – ZNIČEN' : r.sat ? ' – sepnutý (saturace)' : r.on ? ' – zesiluje' : ' – zavřený');
     case 'nmos': return nm + 'U_GS = ' + fmt(r.Vgs || 0, 'V') + ', U_DS = ' + fmt(r.Vds || 0, 'V') + ', I_D = ' + fmt(Math.abs(r.I || 0), 'A') + (r.on ? ' – otevřený' : ' – zavřený');
+    case 'opto': return nm + 'LED ' + fmt(r.If || 0, 'A') + ' → výstup I_C = ' + fmt(Math.abs(r.Ic || 0), 'A') + ', U_CE = ' + fmt(r.Vce || 0, 'V') + (r.burnt ? ' – SPÁLENÝ' : r.on ? ' – sepnutý' : ' – rozepnutý') + ' (galvanicky oddělené)';
+    case 'phtr': return nm + r.lvlName + ', I_C = ' + fmt(Math.abs(r.Ic || 0), 'A') + ' (klik = změna osvětlení)';
+    case 'conv': return nm + (d.boost ? 'step-up' : 'step-down') + ': vstup ' + fmt(r.vin || 0, 'V') + ' / ' + fmt(r.ii || 0, 'A') + ' → výstup ' + fmt(r.V || 0, 'V') + ' / ' + fmt(r.io || 0, 'A') + (r.on ? '' : d.boost ? ' (vstup pod 2 V – neběží)' : ' (vstup pod 4,5 V – neběží)');
+    case 'prox': return nm + (r.target ? 'kov v dosahu' : 'bez kovu') + ', ' + (r.on ? 'výstup sepnut' : 'výstup rozepnut') + ', napájení ' + fmt(r.vs || 0, 'V') + ' (klik = přiblížit / oddálit kov)';
     case 'relay': return nm + 'cívka ' + U + (r.on ? ' – přitaženo (COM–NO)' : ' – odpadlo (COM–NC)');
     case 'lamp': return nm + U + ', ' + I + ', ' + fmt(r.P || 0, 'W');
     case 'motor': return nm + U + ', ' + I + ', ' + Math.round(r.rpm || 0) + ' ot/min';

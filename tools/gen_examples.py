@@ -8,6 +8,7 @@ TITLES = {
  'ElectroSchool - mereni a ochrany': 'Měření a ochrany (spouštěč, trafo 24 V, chránič)',
  'ElectroSchool - elektronika zaklady': 'Elektronika: LED, tranzistor, kondenzátor, dělič',
  'ElectroSchool - Arduino semafor': 'Arduino: semafor s tlačítkem pro chodce',
+ 'ElectroSchool - moduly a cidla': 'Elektronika: indukční čidlo, optočlen, měnič step-down, fotorezistor',
  'ElectroSchool - logicka hradla': 'Elektronika: logická hradla AND, OR, XOR, NAND, NOT',
  '1 ARRANQUE DIRECTO MOTOR 3 FASES': 'Přímý rozběh motoru',
  'Arranque directo de un motor trifasico': 'Přímý rozběh motoru (varianta 2)',
