@@ -44,6 +44,8 @@ Třetí sada palety **Elektrotechnika** obsahuje:
 
 Simulace počítá stejnosměrný obvod uzlovou metodou, nelineární prvky (diody, LED, tranzistory) řeší Newtonovou metodou a kondenzátory a cívky průběžně v čase. Vodiče se barví podle napětí (0 V modře, nejvyšší napětí červeně, bez napětí šedě). LED bez rezistoru se spálí, přetížený rezistor shoří a přetížený pin Arduina se ohlásí. Klikáním se ovládají tlačítka, spínače, potenciometr (horní nebo dolní polovina), fotorezistor (světlo, šero, tma) a termistor (teplota).
 
+**Zdroje z elektrotechniky napájejí i silnoproudé prvky:** baterie, zdroj stejnosměrného napětí a napájecí bod +U (se zemí jako 0 V) napájejí také stykače, cívky relé, časovače, signálky a ventily ze sady Průmysl. Cívka dostane napětí zdroje, takže ovládání na 24 V z baterie funguje stejně jako ze zdroje L+ / L−.
+
 Dvojklik na desku Arduino otevře editor programu se sedmi ukázkami. Jazyk je zjednodušené Arduino (C/C++): setup/loop, pinMode, digitalWrite/Read, analogRead/Write (PWM), delay, millis, map, Serial.print/println, proměnné, pole, if/for/while a vlastní funkce. Výstup sériové linky se zobrazí pod deskou. Program se ukládá do souboru .cad.
 
 Další prvky:

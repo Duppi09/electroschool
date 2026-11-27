@@ -391,6 +391,12 @@ function simStart(doc, real) {
     if (d.kind === 'stage' && d.init) st.stage[it.uid] = { on: true, since: 0 };
     if (d.kind === 'cyl') st.cyl[it.uid] = 0;
     if (d.kind === 'trafo' && st.trafos.length < 20) st.trafos.push({ c: st.comps[st.comps.length - 1], bit: 128 << st.trafos.length });
+    // zdroje z elektrotechniky (baterie, zdroj, +U) napájejí i stykače, cívky, signálky…
+    if (d.kind === 'el' && ['bat', 'dc', 'vcc'].includes(d.sub) && st.trafos.length < 20) {
+      const E = root.ES && root.ES.Elec, U = E ? E.si(it.t[6], d.sub === 'bat' ? 9 : 5) : pnum(it.t[6], 9);
+      st.trafos.push({ c: st.comps[st.comps.length - 1], bit: 128 << st.trafos.length, dc: true, U });
+    }
+    if (d.kind === 'el' && d.sub === 'gnd') st.gnds = (st.gnds || []).concat([st.comps[st.comps.length - 1]]);
   }
   if (root.ES && root.ES.Elec) st.elec = root.ES.Elec.start(st); // elektronika: vlastní stejnosměrný výpočet
   simStep(st, 0);
@@ -453,7 +459,11 @@ function solve(st) {
   const pot = new Int32Array(n), potF = new Int32Array(n);
   const put = (t, bit) => { pot[find(t)] |= bit; potF[findF(t)] |= bit; };
   for (const c of st.comps) if (c.d.kind === 'supply') c.d.pots.forEach((p, i) => put(c.tn[i], POT[p]));
-  for (const tr of st.trafos) { const v = st.trafoV[tr.c.it.uid]; if (v) { st.tbitV[tr.bit] = v; put(tr.c.tn[2], tr.bit); put(tr.c.tn[3], TZ); } }
+  for (const tr of st.trafos) {
+    if (tr.dc) { st.tbitV[tr.bit] = [tr.U, 0]; put(tr.c.tn[0], tr.bit); if (tr.c.tn.length > 1) put(tr.c.tn[1], TZ); continue; }
+    const v = st.trafoV[tr.c.it.uid]; if (v) { st.tbitV[tr.bit] = v; put(tr.c.tn[2], tr.bit); put(tr.c.tn[3], TZ); }
+  }
+  for (const g of st.gnds || []) put(g.tn[0], TZ);
   return { find, findF, pot, potF, meas };
 }
 const bits = v => { let c = 0; while (v) { c += v & 1; v >>>= 1; } return c; };
@@ -475,7 +485,7 @@ function loadUn(st, s, c) {
   let u = U_AC;
   for (const t of c.tn) { const p = s.pot[s.find(t)];
     if (p & 96) u = U_DC;
-    for (const tr of st.trafos) if (p & (tr.bit | TZ)) u = trafoUs(tr.c.it); }
+    for (const tr of st.trafos) if (p & tr.bit || (!tr.dc && p & TZ)) u = tr.dc ? tr.U : trafoUs(tr.c.it); }
   return u;
 }
 const pnum = (v, d) => { const x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(x) && x > 0 ? x : d; };

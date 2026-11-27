@@ -118,4 +118,16 @@ for (const U of [24, 5]) {
   if (U === 24) ok(off < 1e-5 && on > 0.008, 'indukční čidlo PNP 24 V: bez kovu ' + (off * 1000).toFixed(2) + ' mA, s kovem LED ' + (on * 1000).toFixed(1) + ' mA');
   else ok(on < 1e-5, 'indukční čidlo při 5 V nesepne (potřebuje 10–30 V)');
 }
+// 18) baterie / zdroj z elektrotechniky napájí silnoproudé ovládání (tlačítko, cívka stykače, signálka)
+{ const { doc, its } = mk([[20200, 0, 0, { t6: 24 }], [8000, 30, 0], [9008, 60, 0], [9000, 90, 0], [7000, 120, 0], [9008, 150, 0]],
+    [[0, 0, 30, 0], [30, 12, 60, 0], [60, 12, 0, 12], [30, 12, 90, 0], [90, 12, 0, 12], [0, 0, 120, 0], [120, 12, 150, 0], [150, 12, 0, 12]]);
+  its[1].t[0] = '-S2'; its[3].t[0] = '-KM1'; its[4].t[0] = '-KM1';
+  const st = run(doc, 0.2); ok(!st.on[its[2].uid] && !st.coil.KM1, 'baterie 24 V: v klidu signálka nesvítí, stykač odpadlý');
+  ES.simPress(st, its[1], true); for (let i = 0; i < 5; i++) ES.simStep(st, 0.04);
+  ok(st.on[its[2].uid] && st.coil.KM1 && st.on[its[5].uid], 'baterie 24 V: S2 rozsvítí signálku, přitáhne KM1 a jeho kontakt rozsvítí druhou signálku (' + Math.round(st.volt[its[2].uid]) + ' V)');
+  ES.simPress(st, its[1], false); for (let i = 0; i < 3; i++) ES.simStep(st, 0.04); ok(!st.coil.KM1, 'po puštění S2 stykač odpadne');
+}
+{ const { doc, its } = mk([[20200, 0, 0, { t6: 12 }], [8000, 30, 0], [9000, 90, 0]], [[0, 0, 30, 0], [30, 12, 90, 0], [90, 12, 0, 12]]);
+  const st = run(doc, 0.1); ES.simPress(st, its[1], true); for (let i = 0; i < 3; i++) ES.simStep(st, 0.04);
+  ok(st.coil[ES.keyOf(its[2])] && Math.round(st.volt[its[2].uid]) === 12, 'cívka na 12 V baterii dostane 12 V a přitáhne (jmenovité napětí podle zdroje)'); }
 print(fails ? fails + ' CHYB' : 'VŠE OK');
