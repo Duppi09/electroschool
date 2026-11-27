@@ -65,6 +65,10 @@ Vodič ve schématu propojí vždy jen svorky na svých koncích. Když vede př
 
 Výběr rámečkem vybere každý prvek, kterého se rámeček dotkne, i jen malou částí.
 
+### Výběr a mazání celého vodiče
+
+Klik (klepnutí) na vodič označí celý vodič, tedy všechny jeho úseky od svorky nebo odbočky po další svorku nebo odbočku. Klávesa ⌫ ho smaže celý. Druhý klik na už označený vodič vybere jen tento úsek (třeba pro posun) a další klik zase celý vodič. Rámeček i výběr se Shiftem berou vodiče také celé.
+
 ### Posun úseku vodiče
 
 Ve schématu vyberte úsek vodiče (klik/klepnutí, nebo více úseků se Shiftem či rámečkem) a táhněte ho. Napojené vodiče, odbočky i svorky přístrojů ho následují: kolmé navazující vodiče se prodlouží nebo zkrátí, jinde se doplní pravoúhlé zalomení. Konec napojený na svorku nebo kolmý vodič se posouvá jen kolmo k úseku, úsek se tak natáhne nebo zkrátí bez překryvů. Funguje na Macu, webu i iPadu, Zpět vrátí celý posun.

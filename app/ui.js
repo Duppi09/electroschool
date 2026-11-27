@@ -43,7 +43,7 @@ function restore(json) { const j = JSON.parse(json); if (Array.isArray(j)) doc.i
 function hint(s) { $('#hint').textContent = s; }
 const HINTS = {
   connect: 'Propojení: klepněte na první svorku (nebo vodič), pak na druhou. Všechny vodiče se pak přepočítají tak, aby se nepřekrývaly. Prst můžete držet a posouvat, bod se vybere až po zvednutí prstu. Klepnutí do prázdna / Esc = zrušit začátek.',
-  select: 'Výběr: klik = vybrat, tažení = přesun (u úseku vodiče ho napojené vodiče následují), dvojklik = vlastnosti, R = otočit, ⌫ = smazat. Posun plátna: dva prsty / mezerník + tažení, zoom: gesto nebo ⌘ + kolečko.',
+  select: 'Výběr: klik = vybrat (na vodiči celý vodič, druhý klik jen úsek), tažení = přesun, ⌫ = smazat, dvojklik = vlastnosti, R = otočit, ⌫ = smazat. Posun plátna: dva prsty / mezerník + tažení, zoom: gesto nebo ⌘ + kolečko.',
   place: 'Kliknutím vložíte součástku. R = otočit, Esc = konec.',
   wire: 'Vodič: klik = začátek, další kliky = lomové body, konec na svorce (vodič spojí vždy jen tyto dva body – svorkami a vodiči, přes které jen prochází nebo se s nimi překrývá, se nespojí) nebo dvojklikem. Odbočka z vodiče vytvoří tečku; křížení bez tečky spojené není. Shift = obrátit lomení, Esc = konec.',
   gfx: 'Tažením nakreslíte tvar. Esc = konec.',
@@ -422,6 +422,24 @@ function segRect(ax, ay, bx, by, x0, y0, x1, y1) {
   const s = [side(x0, y0), side(x1, y0), side(x0, y1), side(x1, y1)];
   return Math.min(...s) <= 0 && Math.max(...s) >= 0;
 }
+// celý vodič: úseky navazující konci, dokud nenarazí na svorku, tečku, odbočku nebo rozvětvení
+function wireChain(w0) {
+  const K = (x, y) => x + ',' + y, ws = doc.items.filter(i => ES.WIRE.has(i.type) && (i.type === 10106) === (w0.type === 10106));
+  const ends = new Map(); for (const w of ws) for (const e of [8, 10]) { const k = K(w.n[e], w.n[e + 1]); if (!ends.has(k)) ends.set(k, []); ends.get(k).push(w); }
+  const stop = new Set(); for (const it of doc.items) { if (it.type === ES.NODE) stop.add(K(it.n[8], it.n[9])); else if (!ES.WIRE.has(it.type)) for (const [x, y] of ES.termsOf(it)) stop.add(K(x, y)); }
+  const inner = (x, y) => ws.some(w => ES.onSeg(x, y, [w.n[8], w.n[9], w.n[10], w.n[11]]));
+  const out = new Set([w0]);
+  for (const e0 of [8, 10]) {
+    let w = w0, x = w0.n[e0], y = w0.n[e0 + 1];
+    for (let g = 0; g < 2000; g++) {
+      const k = K(x, y), at = ends.get(k) || [];
+      if (stop.has(k) || at.length !== 2 || inner(x, y)) break;
+      const nx = at.find(v => v !== w); if (!nx || out.has(nx)) break;
+      out.add(nx); w = nx; const far = nx.n[8] === x && nx.n[9] === y ? 10 : 8; x = nx.n[far]; y = nx.n[far + 1];
+    }
+  }
+  return [...out];
+}
 function del() { if (!sel.size || sim) return; pushUndo(); doc.items = doc.items.filter(i => !sel.has(i.uid)); pruneNodes(); sel = new Set(); touch(); render(); }
 function rotateSel() {
   if (sim) return;
@@ -600,8 +618,14 @@ cv.addEventListener('mousedown', e => {
   }
   const it = hit(rx, ry);
   if (it) {
-    if (e.shiftKey) { sel.has(it.uid) ? sel.delete(it.uid) : sel.add(it.uid); } else if (!sel.has(it.uid)) sel = new Set([it.uid]);
-    drag = { kind: 'move', lx: x, ly: y, x0: x, y0: y, moved: false, plan: null };
+    // vodič: klik označí celý vodič (všechny úseky od svorky / odbočky po svorku / odbočku),
+    // další klik na už označený vodič vybere jen tento úsek (pro posun úseku)
+    const isW = ES.WIRE.has(it.type), grp = isW ? wireChain(it) : [it];
+    let toggle = null;
+    if (e.shiftKey) { const on = grp.every(i => sel.has(i.uid)); for (const i of grp) on ? sel.delete(i.uid) : sel.add(i.uid); }
+    else if (!sel.has(it.uid)) sel = new Set(grp.map(i => i.uid));
+    else if (isW) toggle = it;
+    drag = { kind: 'move', lx: x, ly: y, x0: x, y0: y, moved: false, plan: null, toggle };
   } else { if (!e.shiftKey) sel = new Set(); drag = { kind: 'band', x0: rx, y0: ry, add: e.shiftKey }; }
   render();
 });
@@ -638,9 +662,14 @@ window.addEventListener('mouseup', e => {
   if (d.kind === 'pan') cv.style.cursor = tool.kind === 'select' ? 'default' : 'crosshair';
   if (d.kind === 'conn') { const [rx, ry] = toWorld(e); cand = pickPoint(rx, ry); connectPick(cand); return; }
   if (d.kind === 'move' && d.moved) { if (d.plan) wireDragEnd(d.plan); if (d.cplan) compMoveEnd(d.cplan); touch(); }
+  if (d.kind === 'move' && !d.moved && d.toggle) { // klik na označený vodič: celý vodič ⇄ jen úsek
+    const grp = wireChain(d.toggle);
+    if (grp.length > 1 && sel.size > 1) { sel = new Set([d.toggle.uid]); hint('Vybrán jen tento úsek vodiče – tažením ho posunete, napojené vodiče ho následují. Další klik = celý vodič.'); }
+    else { sel = new Set(grp.map(i => i.uid)); hint('Vybrán celý vodič (' + grp.length + ' úseků) – ⌫ smaže celý vodič. Další klik = jen tento úsek.'); }
+  }
   if (d.kind === 'band') {
     const x0 = Math.min(d.x0, mouse.rx), y0 = Math.min(d.y0, mouse.ry), x1 = Math.max(d.x0, mouse.rx), y1 = Math.max(d.y0, mouse.ry);
-    if (x1 - x0 > 0.5 || y1 - y0 > 0.5) for (const it of doc.items) { if (bandHits(it, x0, y0, x1, y1)) sel.add(it.uid); }
+    if (x1 - x0 > 0.5 || y1 - y0 > 0.5) for (const it of doc.items) { if (bandHits(it, x0, y0, x1, y1)) { if (ES.WIRE.has(it.type)) for (const w of wireChain(it)) sel.add(w.uid); else sel.add(it.uid); } }
   }
   if (d.kind === 'gfx' && (d.x0 !== mouse.x || d.y0 !== mouse.y)) { pushUndo(); const g = ES.newItem(tool.type, d.x0, d.y0); g.n[10] = mouse.x; g.n[11] = mouse.y; doc.items.push(g); touch(); }
   render();
@@ -1037,7 +1066,7 @@ const RHINT = {
   sim: 'SIMULACE PODLE REALITY: proud teče jen nataženými vodiči. Klikáním ovládáte jističe, tlačítka a přepínače (Shift = tlačítko zůstane stisknuté). Najetím na svorku změříte napětí.',
 };
 if (window.matchMedia && matchMedia('(pointer: coarse)').matches) {
-  HINTS.select = 'Výběr: klepnutí = vybrat, tažení = přesun (napojené vodiče úsek následují), dvojí klepnutí = vlastnosti, dlouhý stisk = zrušit nástroj. Dva prsty = posun a přiblížení.';
+  HINTS.select = 'Výběr: klepnutí = vybrat (na vodiči celý vodič, druhé klepnutí jen úsek), tažení = přesun, dvojí klepnutí = vlastnosti, dlouhý stisk = zrušit nástroj. Dva prsty = posun a přiblížení.';
   RHINT.select = 'Realita: tažením ze svorky na svorku natáhnete vodič (klepáním do prázdna lomíte). Přístroj přesunete tažením, dvojí klepnutí = vlastnosti a barva. Dva prsty = posun a přiblížení.';
 }
 function rToWorld(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left - rview.ox) / rview.s, (e.clientY - r.top - rview.oy) / rview.s]; }
