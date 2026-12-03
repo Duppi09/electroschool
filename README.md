@@ -30,13 +30,13 @@ Ze schématu z kategorie Elektrotechnika vznikne **jednovrstvá deska plošných
 - **Uložení:** deska se ukládá do souboru `.cad` za data reality, pod značkou `#ELECTROSCHOOL-DPS#`.
 - Logická hradla se osazují jako DIP-14 (74HC00/02/04/08/32/86) s napájením VCC (pin 14) a GND (pin 7). Desky Arduino se připojují kolíkovou lištou, která obsahuje jen zapojené piny.
 
-### Informace o součástkách
-Po klepnutí na součástku ve Schématu, v Realitě nebo na desce DPS se zobrazí panel:
-- k čemu součástka slouží,
-- proč se používá,
-- příklady použití.
-
-Panel skryjete křížkem, nebo vypnete a zapnete tlačítkem ⓘ. Texty jsou v `app/info.js`. Test `tools/pcb_test.js` hlídá, že je má každá součástka z palety.
+### Informace o součástkách (levý panel)
+Dole v levém panelu se ukazuje, k čemu součástka slouží, proč se používá a příklady použití.
+- Informace jsou k dispozici ještě před umístěním: stačí na součástku v paletě najet myší, nebo ji na iPadu vybrat klepnutím.
+- Stejný panel ukáže informace i o součástce vybrané na ploše Schématu nebo Reality.
+- V DPS, kde paleta není, se informace zobrazí v rohu nad deskou.
+- Panel skryjete křížkem a tlačítkem ⓘ ho zapnete nebo vypnete.
+- Texty jsou v `app/info.js`. Test `tools/pcb_test.js` hlídá, že je má každá součástka z palety.
 
 ### Vodič spojuje vždy jen dva body, přesun zapojených prvků
 

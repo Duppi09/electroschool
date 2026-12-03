@@ -1011,7 +1011,7 @@ function buildPalette(bodyOnly) {
   const add = (box, titleText, t) => {
     const b = document.createElement('button'); b.className = 'tool'; b.title = titleText; b._tool = t;
     const c = document.createElement('canvas'); c.width = c.height = 96; toolIcon(t)(c.getContext('2d')); b.append(c);
-    b.onclick = () => setTool(Object.assign({}, t)); box.append(b);
+    b.onclick = () => setTool(Object.assign({}, t)); palHoverOn(b, t.kind === 'place' || t.kind === 'gfx' || t.kind === 'text' ? t.type : null); box.append(b);
   };
   const q = fold(pq.trim()); let found = 0;
   for (const cat of [...ES.CATS.filter(c => c.set !== 'both'), ...ES.CATS.filter(c => c.set === 'both')]) {
@@ -1380,7 +1380,7 @@ function buildRealPalette(bodyOnly) {
     const box = section(cat + other, q ? '' : norm);
     for (const [name, types] of items) {
       const c = document.createElement('canvas'); c.width = c.height = 96; realIcon({ types })(c.getContext('2d'));
-      tb(box, name, { kind: 'place', name, types }, c); found++;
+      palHoverOn(tb(box, name, { kind: 'place', name, types }, c), types[0]); found++;
     }
   }
   if (!q && pset === 'el') body.append(palNote('Elektrotechnika a desky Arduino jsou zatím jen ve schématu – přepněte na záložku Schéma. V realitě se elektronické součástky propojují podle schématu.'));
@@ -1580,20 +1580,48 @@ function infoTarget() {
   if (mode === 'pcb') { if (psel.size !== 1) return null; const u = [...psel][0], it = doc.items.find(i => i.uid === u); return it ? it.type : null; }
   return null;
 }
-function updateInfo() {
-  const box = $('#info'); if (!box) return;
-  const t = infoTarget(), e = t != null && window.ES_INFO ? window.ES_INFO.get(t) : null;
-  const btn = $('#infobtn'); if (btn) btn.classList.toggle('on', !infoHidden);
-  if (!e || infoHidden) { box.hidden = true; infoType = null; return; }
-  if (infoType === t && !box.hidden) return;
-  infoType = t; box.hidden = false;
-  box.innerHTML = '<button class="x" title="Skrýt informace (lze zapnout tlačítkem ⓘ)">×</button><h3>' + esc(e.name) + '</h3>' +
+let palHover = null; // součástka pod myší v paletě (informace ještě před umístěním)
+const canHover = window.matchMedia && matchMedia('(hover: hover)').matches;
+function palTarget() {
+  if (palHover != null) return palHover;
+  if (mode === 'schema' && tool.kind === 'place') return tool.type;
+  if (mode === 'real' && rtool.kind === 'place' && rtool.types) return rtool.types[0];
+  return infoTarget();
+}
+function infoHTML(e, close) {
+  return (close ? '<button class="x" title="Skrýt informace (zapnete tlačítkem ⓘ)">×</button>' : '') + '<h3>' + esc(e.name) + '</h3>' +
     '<h4>K čemu slouží</h4><p>' + esc(e.what) + '</p><h4>Proč se používá</h4><p>' + esc(e.why) + '</p>' +
     (e.more.length ? '<p>' + e.more.map(esc).join(' ') + '</p>' : '') + '<h4>Příklady použití</h4><ul>' + e.ex.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
     (e.norm ? '<p class="norm">' + esc(e.norm) + '</p>' : '');
-  box.querySelector('.x').onclick = () => setInfo(false);
 }
-function setInfo(on) { infoHidden = !on; try { localStorage.setItem('es.info', on ? '1' : '0'); } catch (e) {} infoType = null; updateInfo(); if (on && !infoTarget()) hint('Informace o součástce: klepněte na součástku a zobrazí se, k čemu slouží, proč se používá a příklady použití.'); }
+function updateInfo() {
+  const btn = $('#infobtn'); if (btn) btn.classList.toggle('on', !infoHidden);
+  const I = window.ES_INFO;
+  // DPS nemá paletu – plovoucí panel nad deskou
+  const box = $('#info');
+  if (box) {
+    const t = mode === 'pcb' ? infoTarget() : null, e = t != null && I ? I.get(t) : null;
+    if (!e || infoHidden) { box.hidden = true; infoType = null; }
+    else if (infoType !== t || box.hidden) { infoType = t; box.hidden = false; box.innerHTML = infoHTML(e, true); box.querySelector('.x').onclick = () => setInfo(false); }
+  }
+  // levý panel (paleta schématu / reality)
+  for (const id of ['#palette', '#rpalette']) {
+    const pal = $(id); if (!pal) continue;
+    let pb = pal.querySelector('.palinfo');
+    if (!pb) { pb = document.createElement('div'); pb.className = 'palinfo'; pal.append(pb); pb._k = null; }
+    const active = (id === '#palette' && mode === 'schema') || (id === '#rpalette' && mode === 'real');
+    if (!active) continue;
+    if (infoHidden) { pb.hidden = true; pb._k = null; continue; }
+    pb.hidden = false;
+    const t = palTarget(), e = t != null && I ? I.get(t) : null, k = e ? 't' + t : 'none';
+    if (pb._k === k) continue;
+    pb._k = k;
+    pb.innerHTML = e ? infoHTML(e, true) : '<button class="x" title="Skrýt informace (zapnete tlačítkem ⓘ)">×</button><p class="empty">ⓘ Najeďte myší na součástku v paletě nebo ji vyberte – tady se zobrazí, k čemu slouží, proč se používá a příklady použití.</p>';
+    pb.querySelector('.x').onclick = () => setInfo(false);
+  }
+}
+function palHoverOn(b, type) { if (!canHover || type == null) return; b.addEventListener('mouseenter', () => { palHover = type; updateInfo(); }); b.addEventListener('mouseleave', () => { if (palHover === type) { palHover = null; updateInfo(); } }); }
+function setInfo(on) { infoHidden = !on; try { localStorage.setItem('es.info', on ? '1' : '0'); } catch (e) {} infoType = null; updateInfo(); if (on) hint('Informace o součástce jsou v levém panelu: najeďte na součástku v paletě nebo ji vyberte (v DPS klepněte na součástku na desce).'); }
 // záložky Schéma / Kalkulačky
 function setTab(t) {
   if (t === mode) return;
