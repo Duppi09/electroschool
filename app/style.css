@@ -138,3 +138,22 @@ body.real #tbr { display: flex; }
 dialog:has(textarea.code) { max-width: min(860px, 94vw); width: 860px; }
 textarea.code { width: 100%; height: 340px; font: 12px/1.45 Menlo, Monaco, monospace; tab-size: 2; white-space: pre; resize: vertical; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: var(--bg); color: var(--text); }
 @media (pointer: coarse) { textarea.code { font-size: 14px; height: 300px; } }
+
+/* plošný spoj (DPS) */
+.grp.pc, #tbp { display: none; }
+body.pcb .grp.pc, body.pcb #tbp { display: flex; }
+body.pcb #palette, body.pcb #rpalette, body.pcb #tbs, body.pcb #tbr, body.pcb .grp.sc, body.pcb .grp.rl, body.pcb #simbtn, body.pcb #examples { display: none; }
+body.calc .grp.pc, body.calc #tbp { display: none; }
+#tbp .tbt { font-size: 17px; }
+button.primary2 { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+/* informace o součástce */
+#info { position: absolute; right: 12px; bottom: 12px; width: 330px; max-width: calc(100% - 24px); max-height: calc(100% - 24px); overflow-y: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 10px; box-shadow: 0 10px 30px rgba(0,0,0,.28); user-select: text; -webkit-user-select: text; font-size: 12.5px; line-height: 1.45; z-index: 5; }
+#info[hidden] { display: none; }
+#info h3 { margin: 0 22px 6px 0; font-size: 14px; }
+#info h4 { margin: 8px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+#info p { margin: 0 0 4px; }
+#info ul { margin: 2px 0 4px; padding-left: 18px; }
+#info .norm { color: var(--muted); font-size: 11px; margin-top: 6px; }
+#info .x { position: absolute; top: 6px; right: 6px; min-height: 0; width: 26px; height: 26px; padding: 0; border: 0; background: transparent; font-size: 18px; color: var(--muted); }
+#infobtn.on { border-color: var(--accent); color: var(--accent); }
+@media (max-width: 700px) { #info { width: auto; left: 12px; max-height: 45%; } }

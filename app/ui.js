@@ -37,9 +37,9 @@ function title() {
   document.title = (dirty ? '• ' : '') + fileName + ' – ElectroSchool';
   if (native) native.postMessage({ cmd: 'title', name: fileName, dirty });
 }
-function snap_() { return JSON.stringify({ items: doc.items, real: doc.real }); }
+function snap_() { return JSON.stringify({ items: doc.items, real: doc.real, pcb: doc.pcb || null }); }
 function pushUndo() { undoStack.push(snap_()); if (undoStack.length > 150) undoStack.shift(); redoStack = []; }
-function restore(json) { const j = JSON.parse(json); if (Array.isArray(j)) doc.items = j; else { doc.items = j.items; doc.real = j.real || ES.emptyReal(); } sel = new Set(); rsel = new Set(); rwsel = -1; touch(); render(); }
+function restore(json) { const j = JSON.parse(json); if (Array.isArray(j)) doc.items = j; else { doc.items = j.items; doc.real = j.real || ES.emptyReal(); doc.pcb = j.pcb || null; } sel = new Set(); rsel = new Set(); rwsel = -1; touch(); render(); }
 function hint(s) { $('#hint').textContent = s; }
 const HINTS = {
   connect: 'Propojení: klepněte na první svorku (nebo vodič), pak na druhou. Všechny vodiče se pak přepočítají tak, aby se nepřekrývaly. Prst můžete držet a posouvat, bod se vybere až po zvednutí prstu. Klepnutí do prázdna / Esc = zrušit začátek.',
@@ -171,7 +171,8 @@ function drawScene(c, opt) {
 let pcache = { ver: -1, pts: [] }, passHover = false, ncache = { ver: -1, nets: null }, selNetHint = null;
 function render() {
   resize();
-  if (mode === 'real') return renderReal();
+  if (mode === 'real') { renderReal(); updateInfo(); return; }
+  if (mode === 'pcb') { renderPCB(); updateInfo(); return; }
   const dpr = window.devicePixelRatio || 1, W = cv.width / dpr, H = cv.height / dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
   ctx.translate(view.ox, view.oy); ctx.scale(view.s, view.s);
@@ -226,6 +227,7 @@ function render() {
     if (drag && drag.kind === 'band') { ctx.strokeStyle = '#0a66e8'; ctx.fillStyle = 'rgba(10,102,232,.1)'; ctx.lineWidth = 1 / view.s; const x = Math.min(drag.x0, mouse.rx), y = Math.min(drag.y0, mouse.ry), w = Math.abs(mouse.rx - drag.x0), h = Math.abs(mouse.ry - drag.y0); ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h); }
   }
   $('#pos').textContent = (sim ? 'čas ' + sim.t.toFixed(1) + ' s   ' : '') + 'x ' + mouse.x + '  y ' + mouse.y + '   ' + Math.round(view.s * 25) + ' %';
+  updateInfo();
 }
 function route(a, b, flip) {
   if (a[0] === b[0] || a[1] === b[1]) return [a, b];
@@ -235,7 +237,7 @@ function route(a, b, flip) {
 
 // ------------------------------------------------------------ pohled
 function zoomAt(f, cx, cy) {
-  const view = mode === 'real' ? rview : view_, lo = mode === 'real' ? 0.4 : 0.8, hi = mode === 'real' ? 14 : 24;
+  const view = mode === 'real' ? rview : mode === 'pcb' ? pview : view_, lo = mode === 'real' ? 0.4 : mode === 'pcb' ? 1.5 : 0.8, hi = mode === 'real' ? 14 : mode === 'pcb' ? 80 : 24;
   const s = Math.max(lo, Math.min(hi, view.s * f)); f = s / view.s;
   view.ox = cx - (cx - view.ox) * f; view.oy = cy - (cy - view.oy) * f; view.s = s; render();
 }
@@ -509,6 +511,8 @@ async function editProps(it) {
       else h += f(label, 'p' + i, it.t[i], 'placeholder="' + esc(def) + '"');
     }
     if (d.params && d.params.some(p => !['sketch', 'led', 'seg'].includes(p[2]))) h += '<p>Hodnoty lze psát s předponami: 4k7, 100n, 2,2M, 470u. Prázdné pole = výchozí hodnota.</p>';
+    const pb = ES.PCB.base(it);
+    if (pb && pb.lay !== 'board') { const o = (doc.pcb && doc.pcb.fp[it.uid]) || {}; h += '<label>Rozteč vývodů DPS (mm)<input name="pcbp" type="number" step="0.01" min="0.5" max="80" value="' + (o.p || '') + '" placeholder="' + pb.p + '"></label><p>Pouzdro na desce: ' + esc(pb.pkg) + '. Rozteč změříte posuvkou na skutečné součástce; prázdné pole = výchozí ' + String(pb.p).replace('.', ',') + ' mm.</p>'; }
     h += '<p>' + esc(d.norm || '') + '</p>';
   }
   else {
@@ -534,6 +538,7 @@ async function editProps(it) {
   if ((await answer) !== 'ok') return;
   const v = Object.fromEntries(new FormData(form)); pushUndo();
   if (v.sketch !== undefined) ES.Elec.setSketch(it, v.sketch);
+  if (v.pcbp !== undefined) { if (!doc.pcb) doc.pcb = ES.PCB.empty('m'); const o = Object.assign({}, doc.pcb.fp[it.uid]); const pv = parseFloat(String(v.pcbp).replace(',', '.')); if (pv > 0) o.p = pv; else delete o.p; if (Object.keys(o).length) doc.pcb.fp[it.uid] = o; else delete doc.pcb.fp[it.uid]; }
   for (const k in v) if (/^p\d$/.test(k)) it.t[+k.slice(1)] = String(v[k]).replace(/[#*$]/g, '').replace('µ', 'u').trim();
   if (v.wtype) it.type = +v.wtype;
   if (v.t0 !== undefined) it.t[0] = v.t0.replace(/[#*]/g, '');
@@ -590,6 +595,7 @@ function setTool(t) {
 }
 cv.addEventListener('mousedown', e => {
   if (mode === 'real') return rDown(e);
+  if (mode === 'pcb') return pDown(e);
   const [rx, ry] = toWorld(e), x = snap(rx), y = snap(ry);
   mouse.rx = rx; mouse.ry = ry; mouse.x = x; mouse.y = y;
   if (e.button === 1 || spaceDown) { drag = { kind: 'pan', cx: e.clientX, cy: e.clientY }; cv.style.cursor = 'grabbing'; return; }
@@ -631,6 +637,7 @@ cv.addEventListener('mousedown', e => {
 });
 window.addEventListener('mousemove', e => {
   if (mode === 'real') return rMove(e);
+  if (mode === 'pcb') return pMove(e);
   const [rx, ry] = toWorld(e); mouse.rx = rx; mouse.ry = ry; mouse.x = snap(rx); mouse.y = snap(ry); mouse.in = e.target === cv;
   if (drag) {
     if (drag.kind === 'pan') { view.ox += e.clientX - drag.cx; view.oy += e.clientY - drag.cy; drag.cx = e.clientX; drag.cy = e.clientY; }
@@ -655,6 +662,7 @@ window.addEventListener('mousemove', e => {
 });
 window.addEventListener('mouseup', e => {
   if (mode === 'real') return rUp(e);
+  if (mode === 'pcb') return pUp(e);
   { const [rx, ry] = toWorld(e); mouse.rx = rx; mouse.ry = ry; mouse.x = snap(rx); mouse.y = snap(ry); }
   if (pressed && sim) { ES.simPress(sim, pressed, false, e.shiftKey); pressed = null; }
   if (!drag) return;
@@ -677,20 +685,21 @@ window.addEventListener('mouseup', e => {
 cv.addEventListener('dblclick', e => {
   if (sim) return;
   if (mode === 'real') return rDbl(e);
+  if (mode === 'pcb') return pDbl(e);
   if (tool.kind === 'wire') { tool.start = null; if (autoOn(tool)) return; render(); return; }
   if (tool.kind !== 'select') return;
   const [rx, ry] = toWorld(e), it = hit(rx, ry); if (it) { sel = new Set([it.uid]); render(); editProps(it); }
 });
-cv.addEventListener('contextmenu', e => { e.preventDefault(); if (sim) return; if (mode === 'real') { rdraft = null; rSetTool({ kind: 'select' }); return; } if (tool.kind === 'wire' && (tool.start || tool.a)) { tool.start = null; tool.a = null; render(); } else setTool({ kind: 'select' }); });
+cv.addEventListener('contextmenu', e => { e.preventDefault(); if (sim) return; if (mode === 'real') { rdraft = null; rSetTool({ kind: 'select' }); return; } if (mode === 'pcb') { pdraft = null; pSetTool('select'); return; } if (tool.kind === 'wire' && (tool.start || tool.a)) { tool.start = null; tool.a = null; render(); } else setTool({ kind: 'select' }); });
 cv.addEventListener('mouseleave', () => { mouse.in = false; if (!sim) render(); });
 cv.addEventListener('wheel', e => {
   e.preventDefault(); const r = cv.getBoundingClientRect();
-  const V = mode === 'real' ? rview : view;
+  const V = (mode === 'real' ? rview : mode === 'pcb' ? pview : view);
   if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.012), e.clientX - r.left, e.clientY - r.top);
   else { V.ox -= e.deltaX; V.oy -= e.deltaY; render(); }
 }, { passive: false });
-cv.addEventListener('gesturestart', e => { e.preventDefault(); if (T.pinch) return; const V = mode === 'real' ? rview : view; V._gs = V.s; });
-cv.addEventListener('gesturechange', e => { e.preventDefault(); if (T.pinch) return; const V = mode === 'real' ? rview : view, r = cv.getBoundingClientRect(); zoomAt((V._gs * e.scale) / V.s, e.clientX - r.left, e.clientY - r.top); });
+cv.addEventListener('gesturestart', e => { e.preventDefault(); if (T.pinch) return; const V = (mode === 'real' ? rview : mode === 'pcb' ? pview : view); V._gs = V.s; });
+cv.addEventListener('gesturechange', e => { e.preventDefault(); if (T.pinch) return; const V = (mode === 'real' ? rview : mode === 'pcb' ? pview : view), r = cv.getBoundingClientRect(); zoomAt((V._gs * e.scale) / V.s, e.clientX - r.left, e.clientY - r.top); });
 
 // ------------------------------------------------------------ dotyk (iPad)
 // Jeden prst = myš (klepnutí, tažení), dvojí klepnutí = vlastnosti, dlouhý stisk = zrušit nástroj,
@@ -714,7 +723,7 @@ cv.addEventListener('touchstart', e => {
   T.timer = setTimeout(tDown, 90);
   T.lp = setTimeout(() => {
     if (T.id === null || Math.hypot(T.x - T.x0, T.y - T.y0) > 10) return;
-    if (!sim && (mode === 'real' ? (rdraft || rtool.kind === 'wire') : autoOn(tool))) return; // při míření nerušit
+    if (!sim && (mode === 'real' ? (rdraft || rtool.kind === 'wire') : mode === 'pcb' ? !!pdraft : autoOn(tool))) return; // při míření nerušit
     tDown(); synth('mouseup', T.x, T.y, window); T.id = null; T.cancel = true;
     cv.dispatchEvent(new MouseEvent('contextmenu', { clientX: T.x, clientY: T.y, bubbles: true, cancelable: true }));
   }, 600);
@@ -722,7 +731,7 @@ cv.addEventListener('touchstart', e => {
 cv.addEventListener('touchmove', e => {
   e.preventDefault();
   if (T.pinch && e.touches.length >= 2) {
-    const n = pinchInfo(e.touches), V = mode === 'real' ? rview : view, r = cv.getBoundingClientRect();
+    const n = pinchInfo(e.touches), V = (mode === 'real' ? rview : mode === 'pcb' ? pview : view), r = cv.getBoundingClientRect();
     V.ox += n.cx - T.pinch.cx; V.oy += n.cy - T.pinch.cy; zoomAt(n.d / T.pinch.d, n.cx - r.left, n.cy - r.top); T.pinch = n; return;
   }
   const t = [...e.changedTouches].find(x => x.identifier === T.id); if (!t) return;
@@ -764,6 +773,7 @@ window.addEventListener('keydown', e => {
   if (mod && k === '0') { e.preventDefault(); cmd('fit'); return; }
   if (k === 'q' && !mod && !e.altKey) { e.preventDefault(); toggleLast(); return; }
   if (mode === 'real' && !(mod && 'zy'.includes(k))) { rKey(e, k, mod); return; }
+  if (mode === 'pcb' && !(mod && 'zy'.includes(k))) { pKey(e, k, mod); return; }
   if (k === 'escape') { if (sim) return; if (tool.kind === 'wire' && (tool.start || tool.a)) { tool.start = null; tool.a = null; render(); } else { sel = new Set(); setTool({ kind: 'select' }); } return; }
   if (sim) return;
   if (mod && k === 'z') { e.preventDefault(); cmd(e.shiftKey ? 'redo' : 'undo'); }
@@ -852,8 +862,8 @@ function simToggle() {
 function setDoc(d, name, path, handle) {
   if (sim) simToggle();
   fileHandle = handle || null;
-  doc = d; if (!doc.real) doc.real = ES.emptyReal(); rsel = new Set(); rwsel = -1; rdraft = null; rcmp = null; rview.fitted = false; fileName = name; filePath = path || null; dirty = false; ver++; sel = new Set(); undoStack = []; redoStack = [];
-  setTool({ kind: 'select' }); title(); if (mode === 'real') rFit(); else fit();
+  doc = d; if (!doc.real) doc.real = ES.emptyReal(); rsel = new Set(); rwsel = -1; rdraft = null; rcmp = null; rview.fitted = false; psel = new Set(); ptsel = -1; pdraft = null; pview.fitted = false; fileName = name; filePath = path || null; dirty = false; ver++; sel = new Set(); undoStack = []; redoStack = [];
+  setTool({ kind: 'select' }); title(); if (mode === 'real') rFit(); else if (mode === 'pcb') { pScene(); pSyncBar(); pFit(); } else fit();
   const unk = new Set(doc.items.filter(i => ES.getDef(i.type).kind === 'unknown').map(i => i.type));
   if (unk.size) ask('<h2>Některé prvky nejsou podporované</h2><p>Schéma obsahuje typy prvků, které ElectroSchool zatím neumí (' + [...unk].join(', ') + '). Zobrazí se čárkovaným rámečkem, v simulaci se neuplatní a při uložení zůstanou zachované.</p>', [['ok', 'OK']]);
 }
@@ -907,6 +917,9 @@ stage.addEventListener('drop', async e => { e.preventDefault(); const f = e.data
 
 async function cmd(c) {
   if (dlg.open) return;
+  if (c === 'info') { setInfo(infoHidden); return; }
+  if (mode === 'pcb') { if (['copy', 'paste', 'selectall', 'sim', 'autoroute', 'reroute'].includes(c)) return; if (['delete', 'cut', 'rotate', 'fit', 'png', 'pexport', 'pplace', 'proute', 'pjump', 'pclear'].includes(c)) return pcmd(c); }
+  else if (/^p(export|place|route|jump|clear)$/.test(c)) return;
   if (mode === 'calc' && !['new', 'open', 'save', 'saveas', 'sim', 'png'].includes(c)) return;
   if (mode === 'calc' && ['new', 'open', 'sim', 'png'].includes(c)) setTab('schema');
   if (mode === 'real') switch (c) {
@@ -1384,19 +1397,217 @@ window.ESApp = {
 };
 $('#autort').classList.toggle('on', autoRoute);
 (window.ES_EXAMPLES || []).forEach((ex, i) => { const o = document.createElement('option'); o.value = i; o.textContent = ex.title; $('#examples').append(o); });
+// ------------------------------------------------------------ plošný spoj (DPS)
+const P = ES.PCB, pview = { s: 6, ox: 40, oy: 40, fitted: false };
+let ptool = 'select', psel = new Set(), ptsel = -1, pdrag = null, pdraft = null, phover = null, pbottom = false, pbcache = { ver: -1 }, pmouse = { x: 0, y: 0 };
+const PHINT = {
+  select: 'DPS: táhnutím přesunete součástku (spoje se k ní dopočítají), R otočí, dvojklik = rozteč vývodů a vrták. Klik na spoj ho vybere, ⌫ smaže. Žluté čáry = spoje, které ještě nejsou vedené.',
+  track: 'Ruční spoj: klepněte na plošku a pak na druhou plošku stejného spoje – cesta se najde sama po straně spojů. Esc = zpět na výběr.',
+  jumper: 'Drátová propojka: klepněte na dvě plošky stejného spoje. Propojka se osadí ze strany součástek tam, kde po jedné vrstvě nejde spoj vést.',
+};
+function pScene() {
+  if (pbcache.ver !== ver) {
+    if (!doc.pcb) doc.pcb = P.empty('m');
+    P.sync(doc); const n = P.validate(doc);
+    const sc = P.scene(doc); pbcache = { ver, sc, rats: P.ratsnest(sc), bad: P.drc(sc) };
+    if (n) hint('Schéma se změnilo – ' + n + ' spojů na desce už neodpovídalo zapojení a bylo odstraněno. Klepněte na „Trasovat“.');
+  }
+  return pbcache.sc;
+}
+function pToWorld(e) { const r = cv.getBoundingClientRect(); let x = (e.clientX - r.left - pview.ox) / pview.s; const y = (e.clientY - r.top - pview.oy) / pview.s; if (pbottom && doc.pcb) x = doc.pcb.W - x; return [x, y]; }
+function pFit() {
+  const r = stage.getBoundingClientRect(), sc = pScene(); let x0 = 0, y0 = 0, x1 = doc.pcb.W, y1 = doc.pcb.H;
+  for (const f of sc.fps) { x0 = Math.min(x0, f.x - f.w); y0 = Math.min(y0, f.y - f.h); x1 = Math.max(x1, f.x + f.w); y1 = Math.max(y1, f.y + f.h); }
+  pview.s = Math.max(1.5, Math.min(40, Math.min((r.width - 40) / (x1 - x0), (r.height - 40) / (y1 - y0))));
+  pview.ox = (r.width - (x0 + x1) * pview.s) / 2; pview.oy = (r.height - (y0 + y1) * pview.s) / 2; pview.fitted = true; render();
+}
+function renderPCB() {
+  const dpr = window.devicePixelRatio || 1, W = cv.width / dpr, H = cv.height / dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#2b2d31'; ctx.fillRect(0, 0, W, H);
+  const sc = pScene(); ctx.translate(pview.ox, pview.oy); ctx.scale(pview.s, pview.s);
+  P.draw(ctx, sc, { sel: psel, tsel: ptsel, rats: pbcache.rats, bad: pbcache.bad, bottom: pbottom, hoverPad: phover, labels: pview.s > 5 });
+  if (pdraft) { ctx.save(); if (pbottom) { ctx.translate(doc.pcb.W, 0); ctx.scale(-1, 1); } ctx.strokeStyle = ptool === 'jumper' ? '#e0e0e0' : '#4c9bff'; ctx.lineWidth = 0.4; ctx.setLineDash([1, 0.7]); ctx.beginPath(); ctx.moveTo(pdraft.x, pdraft.y); ctx.lineTo(pmouse.x, pmouse.y); ctx.stroke(); ctx.restore(); }
+  const out = sc.fps.filter(f => f.x - f.w / 2 < 0 || f.y - f.h / 2 < 0 || f.x + f.w / 2 > doc.pcb.W || f.y + f.h / 2 > doc.pcb.H).length;
+  $('#pos').textContent = 'x ' + pmouse.x.toFixed(2).replace('.', ',') + '  y ' + pmouse.y.toFixed(2).replace('.', ',') + ' mm   ' + doc.pcb.W + '×' + doc.pcb.H + ' mm   nevedené: ' + pbcache.rats.length + (pbcache.bad.length ? '   ⚠ mezery: ' + pbcache.bad.length : '') + (out ? '   ⚠ mimo desku: ' + out : '') + (pbottom ? '   pohled zespodu' : '');
+}
+function pPadAt(x, y) { const sc = pScene(); let best = null, bd = Infinity; for (const q of sc.pads) { const d = Math.hypot(q.x - x, q.y - y); if (d <= q.r + 0.5 && d < bd) { bd = d; best = q; } } return best; }
+function pFpAt(x, y) { const sc = pScene(); for (let i = sc.fps.length - 1; i >= 0; i--) { const f = sc.fps[i], [lx, ly] = P.rotP(x - f.x, y - f.y, (4 - f.r) & 3); const b = f.box, bw = b.type === 'circle' ? 2 * b.r : b.w || 0, bh = b.type === 'circle' ? 2 * b.r : b.h || 0; if (Math.abs(lx) <= Math.max(f.w, bw) / 2 + 0.4 && Math.abs(ly) <= Math.max(f.h, bh) / 2 + 0.4) return f; } return null; }
+function pTrackAt(x, y) { const T = doc.pcb.tracks; for (let k = T.length - 1; k >= 0; k--) { const t = T[k]; if (t.j) { const a = t.pts[0], b = t.pts[t.pts.length - 1]; if (P.segPt(x, y, a[0], a[1], b[0], b[1]) < 0.6) return k; } else if (P.trackNear(t, x, y, (t.w || doc.pcb.tw) / 2 + 0.3)) return k; } return -1; }
+function pSetTool(t) { ptool = t; pdraft = null; document.querySelectorAll('#tbp .tbt').forEach(b => b.classList.toggle('active', b.dataset.pt === t)); cv.style.cursor = t === 'select' ? 'default' : 'crosshair'; if (mode === 'pcb') { hint(PHINT[t]); render(); } }
+// po přesunu / otočení součástek: odpojit jejich spoje a dopočítat je znovu
+function pAfterMove(uids) {
+  const had = doc.pcb.tracks.some(t => !t.j);
+  P.detach(doc, uids); P.validate(doc);
+  if (had) { const r = P.autoroute(doc, { budget: 900 }); hint(r.failed ? 'Spoje dopočítány, ' + r.failed + ' se nepodařilo vést – posuňte součástky nebo doplňte propojky.' : 'Spoje k přesunuté součástce dopočítány.'); }
+  touch(); render();
+}
+function pDown(e) {
+  const [x, y] = pToWorld(e); pmouse.x = x; pmouse.y = y;
+  if (e.button === 1 || spaceDown) { pdrag = { kind: 'pan', cx: e.clientX, cy: e.clientY }; return; }
+  if (e.button !== 0) return;
+  if (ptool !== 'select') {
+    const q = pPadAt(x, y); if (!q) { pdraft = null; render(); return; }
+    if (!pdraft) { if (!q.net) { hint('Tato ploška není ve schématu zapojená.'); return; } pdraft = q; render(); return; }
+    if (q === pdraft) { pdraft = null; render(); return; }
+    if (q.net !== pdraft.net) { hint('Plošky patří k různým spojům – spojit lze jen to, co je spojené ve schématu (jinak by vznikl zkrat).'); return; }
+    pushUndo();
+    if (ptool === 'jumper') { doc.pcb.tracks.push({ j: true, pts: [[pdraft.x, pdraft.y], [q.x, q.y]] }); hint('Propojka přidána (strana součástek).'); }
+    else if (!P.routePair(doc, pdraft, q)) { undoStack.pop(); hint('Cestu po jedné vrstvě se nepodařilo najít – zkuste posunout součástky, smazat překážející spoj, nebo použijte propojku.'); pdraft = null; render(); return; }
+    else hint('Spoj veden.');
+    pdraft = null; touch(); render(); return;
+  }
+  const q = pPadAt(x, y), body = q ? null : pFpAt(x, y), small = body && body.w * body.h < 200, f = q ? q.fp : small ? body : null, k = f ? -1 : pTrackAt(x, y), g = f || (k < 0 ? body : null);
+  if (g) {
+    ptsel = -1;
+    if (e.shiftKey) { psel.has(g.it.uid) ? psel.delete(g.it.uid) : psel.add(g.it.uid); } else if (!psel.has(g.it.uid)) psel = new Set([g.it.uid]);
+    pdrag = { kind: 'move', x0: x, y0: y, dx: 0, dy: 0, moved: false, start: new Map([...psel].map(u => [u, doc.pcb.pos[u].slice()])) };
+  } else if (k >= 0) { ptsel = k; psel = new Set(); hint('Vybraný spoj – ⌫ ho smaže. Klepnutím na „Trasovat“ se chybějící spoje vedou znovu.'); }
+  else { psel = new Set(); ptsel = -1; pdrag = { kind: 'pan', cx: e.clientX, cy: e.clientY }; }
+  render();
+}
+function pMove(e) {
+  const [x, y] = pToWorld(e); pmouse.x = x; pmouse.y = y;
+  if (pdrag && pdrag.kind === 'pan') { pview.ox += e.clientX - pdrag.cx; pview.oy += e.clientY - pdrag.cy; pdrag.cx = e.clientX; pdrag.cy = e.clientY; render(); return; }
+  if (pdrag && pdrag.kind === 'move') {
+    const dx = Math.round((x - pdrag.x0) / P.G) * P.G, dy = Math.round((y - pdrag.y0) / P.G) * P.G;
+    if (dx !== pdrag.dx || dy !== pdrag.dy) {
+      if (!pdrag.moved) { pushUndo(); pdrag.moved = true; }
+      pdrag.dx = dx; pdrag.dy = dy;
+      for (const [u, p0] of pdrag.start) doc.pcb.pos[u] = [Math.round((p0[0] + dx) * 1000) / 1000, Math.round((p0[1] + dy) * 1000) / 1000, p0[2]];
+      ver++; render();
+    }
+    return;
+  }
+  if (e.target !== cv) return;
+  const q = pPadAt(x, y); if (q !== phover) { phover = q; if (q && ptool === 'select') hint((q.fp.name) + ' · vývod ' + (q.lab || '') + (q.net ? ' · spoj ' + q.net.replace(/^N/, '#') : ' · nezapojený') + ' · vrták ⌀ ' + String(q.d).replace('.', ',') + ' mm'); }
+  if (pdraft || q !== undefined) render();
+}
+function pUp() {
+  const d = pdrag; pdrag = null; if (!d) return;
+  if (d.kind === 'move' && d.moved) pAfterMove(new Set(d.start.keys()));
+}
+function pDbl(e) {
+  const [x, y] = pToWorld(e), q = pPadAt(x, y), f = q ? q.fp : pFpAt(x, y); if (!f) return;
+  const b = f.base, o = doc.pcb.fp[f.it.uid] || {}, num = v => String(v).replace('.', ',');
+  let h = '<h2>' + esc(f.name) + ' – pouzdro na desce</h2><p>' + esc(ES.getDef(f.it.type).name) + ' · ' + esc(f.pkg) + '</p>';
+  if (b.lay !== 'board') h += '<label>Rozteč vývodů (mm)<input name="p" type="number" step="0.01" min="0.5" max="80" value="' + (o.p || '') + '" placeholder="' + b.p + '" autofocus></label>';
+  if (b.rs) h += '<label>Rozteč řad (mm)<input name="rs" type="number" step="0.01" min="1" max="80" value="' + (o.rs || '') + '" placeholder="' + b.rs + '"></label>';
+  h += '<label>Vrták (mm)<input name="d" type="number" step="0.1" min="0.5" max="3.5" value="' + (o.d || '') + '" placeholder="' + b.d + '"></label>';
+  h += '<p>Rozteč změřte posuvkou mezi středy vývodů skutečné součástky. Prázdné pole = výchozí hodnota (' + num(b.p) + ' mm' + (b.rs ? ', řady ' + num(b.rs) + ' mm' : '') + ', vrták ' + num(b.d) + ' mm). Běžné rozteče: 2,54 · 5,08 · 7,62 · 10,16 mm.</p>';
+  ask(h, [['def', 'Výchozí'], ['no', 'Zrušit'], ['ok', 'Uložit']]).then(r => {
+    if (r === 'no' || !r) return;
+    const v = Object.fromEntries(new FormData(form)); pushUndo();
+    const n = {}; if (r === 'ok') for (const k of ['p', 'rs', 'd']) { const z = parseFloat(String(v[k] || '').replace(',', '.')); if (z > 0) n[k] = z; }
+    if (Object.keys(n).length) doc.pcb.fp[f.it.uid] = n; else delete doc.pcb.fp[f.it.uid];
+    ver++; pAfterMove(new Set([f.it.uid]));
+  });
+}
+function pRotate() {
+  if (!psel.size) return; pushUndo();
+  for (const u of psel) { const p = doc.pcb.pos[u]; if (p) p[2] = ((p[2] || 0) + 1) & 3; }
+  ver++; pAfterMove(new Set(psel));
+}
+function pDelete() {
+  if (ptsel >= 0) { pushUndo(); doc.pcb.tracks.splice(ptsel, 1); ptsel = -1; touch(); render(); hint('Spoj smazán.'); return; }
+  if (psel.size) hint('Součástky na desce odpovídají schématu – smažete je ve schématu. Na desce je můžete přesouvat a otáčet.');
+}
+function pKey(e, k, mod) {
+  if (k === 'escape') { if (pdraft) pdraft = null; else { psel = new Set(); ptsel = -1; pSetTool('select'); } render(); return; }
+  if (k === 'delete' || k === 'backspace') { e.preventDefault(); pDelete(); return; }
+  if (k === 'r' && !mod) { pRotate(); return; }
+  if (k === 't' && !mod) { pSetTool('track'); return; }
+  if (k === 'j' && !mod) { pSetTool('jumper'); return; }
+  if (k.startsWith('arrow') && psel.size) { e.preventDefault(); pushUndo(); const dx = k === 'arrowleft' ? -P.G : k === 'arrowright' ? P.G : 0, dy = k === 'arrowup' ? -P.G : k === 'arrowdown' ? P.G : 0;
+    for (const u of psel) { const p = doc.pcb.pos[u]; p[0] = Math.round((p[0] + (pbottom ? -dx : dx)) * 1000) / 1000; p[1] = Math.round((p[1] + dy) * 1000) / 1000; } ver++; pAfterMove(new Set(psel)); }
+}
+async function pcmd(c) {
+  pScene();
+  switch (c) {
+    case 'delete': case 'cut': pDelete(); return;
+    case 'rotate': pRotate(); return;
+    case 'fit': pFit(); return;
+    case 'png': case 'pexport': pExport(); return;
+    case 'pplace': pushUndo(); P.placeAll(doc); doc.pcb.tracks = []; touch(); pFit(); hint('Součástky rozmístěny podle schématu. Upravte polohy tažením a klepněte na „Trasovat“.'); return;
+    case 'proute': {
+      pushUndo(); hint('Trasuji…'); await new Promise(r => setTimeout(r, 20));
+      const r = P.autoroute(doc); touch(); render();
+      hint(r.failed ? 'Vedeno ' + (pbcache.sc ? '' : '') + 'všechno kromě ' + r.failed + ' spojů (žluté čáry). Posuňte součástky, zvětšete desku, nebo klepněte na „Propojky“.' : 'Hotovo – všechny spoje vedené po jedné vrstvě (' + r.ms + ' ms). Motiv k vyleptání: „Export k leptání…“.');
+      return;
+    }
+    case 'pjump': { pushUndo(); const n = P.addJumpers(doc); touch(); render(); hint(n ? 'Doplněno ' + n + ' drátových propojek (čárkovaně, osadí se ze strany součástek).' : 'Všechny spoje jsou vedené, propojky nejsou potřeba.'); return; }
+    case 'pclear': pushUndo(); doc.pcb.tracks = []; ptsel = -1; touch(); render(); hint('Všechny spoje smazány.'); return;
+  }
+}
+function pExport() {
+  const sc = pScene();
+  if (!sc.fps.length) { hint('Na desce nejsou žádné součástky – DPS se kreslí ze součástek kategorie Elektrotechnika.'); return; }
+  const warn = (pbcache.rats.length ? '<p style="color:#d92b2b">⚠ Nevedené spoje: ' + pbcache.rats.length + ' – doplňte je, nebo použijte propojky.</p>' : '') + (pbcache.bad.length ? '<p style="color:#d92b2b">⚠ Příliš malé izolační mezery: ' + pbcache.bad.length + ' (červené kroužky).</p>' : '');
+  ask('<h2>Export k leptání</h2>' + warn +
+    '<label>Výstup<select name="k"><option value="cu">Měď – motiv k leptání</option><option value="silk">Osazovací plán</option><option value="drill">Vrtací plán</option><option value="bom">Kusovník (text)</option></select></label>' +
+    '<label>Zrcadlit<input type="checkbox" name="m" style="width:auto"></label>' +
+    '<p>Soubor SVG je v měřítku 1 : 1 – tiskněte na 100 % (bez „přizpůsobit stránce“) a ověřte pravítkem rozměr desky ' + doc.pcb.W + ' × ' + doc.pcb.H + ' mm. Motiv je kreslený z pohledu ze strany součástek: pro nažehlení toneru i fotocestu s fólií položenou potiskem na desku tiskněte <b>bez zrcadlení</b>. Zrcadlení zapněte, jen když fólii pokládáte potiskem nahoru. Bílé tečky uprostřed plošek označují středy děr pro vrtání.</p>',
+    [['no', 'Zrušit'], ['ok', 'Uložit']]).then(r => {
+    if (r !== 'ok') return;
+    const v = Object.fromEntries(new FormData(form)), base = fileName.replace(/\.cad$/i, '');
+    if (v.k === 'bom') {
+      const t = 'Kusovník – ' + base + '\nDeska ' + doc.pcb.W + ' × ' + doc.pcb.H + ' mm, jednostranná\n\n' + P.bom(doc).map(b => b.refs.length + '×  ' + b.name + (b.val ? ' ' + b.val : '') + '  (' + b.pkg + ')  ' + b.refs.join(', ')).join('\n') + '\n';
+      return saveOut(base + ' - kusovnik.txt', encodeText(t), 'text/plain', 'Text', '.txt');
+    }
+    const s = P.svg(doc, v.k, !!v.m), nm = base + ' - DPS ' + { cu: 'med' + (v.m ? ' zrcadlene' : ''), silk: 'osazovaci plan', drill: 'vrtani' }[v.k] + '.svg';
+    saveOut(nm, encodeText(s), 'image/svg+xml', 'Obrázek SVG', '.svg');
+  });
+}
+function saveOut(name, u8, mime, desc, ext) { if (native) native.postMessage({ cmd: 'export', name, data: b64(u8) }); else webSave(name, u8, mime, [{ description: desc, accept: { [mime]: [ext] } }]); }
+function buildPcbBar() {
+  const b = $('#tbp'); if (!b) return; b.innerHTML = '';
+  [['select', '↖', 'Výběr a přesun součástek (Esc)'], ['track', '⌇', 'Ruční spoj mezi dvěma ploškami (T)'], ['jumper', '⌒', 'Drátová propojka (J)']].forEach(([k, i, t]) => {
+    const e = document.createElement('button'); e.className = 'tbt'; e.dataset.pt = k; e.textContent = i; e.title = t; e.onclick = () => { pSetTool(k); e.blur(); }; b.append(e);
+  });
+  const sz = $('#pcbsize'); sz.innerHTML = Object.entries(P.SIZES).map(([k, v]) => '<option value="' + k + '">' + v.name + '</option>').join('');
+  sz.onchange = () => { pScene(); pushUndo(); const s = P.SIZES[sz.value]; Object.assign(doc.pcb, { size: sz.value, W: s.W, H: s.H }); P.placeAll(doc); doc.pcb.tracks = []; touch(); pFit(); hint('Deska ' + s.name + ' – součástky rozmístěny znovu. Klepněte na „Trasovat“.'); sz.blur(); };
+  const tw = $('#pcbw'); tw.innerHTML = P.WIDTHS.map(([w, n]) => '<option value="' + w + '">' + n + '</option>').join('');
+  tw.onchange = () => { pScene(); doc.pcb.tw = +tw.value; touch(); hint('Šířka nových spojů ' + String(tw.value).replace('.', ',') + ' mm. Pro přetrasování smažte spoje a klepněte na „Trasovat“.'); tw.blur(); };
+  const vw = $('#pcbview'); vw.onchange = () => { pbottom = vw.value === 'bottom'; render(); vw.blur(); };
+}
+function pSyncBar() { if (!doc.pcb) return; $('#pcbsize').value = doc.pcb.size in P.SIZES ? doc.pcb.size : 'm'; $('#pcbw').value = String(doc.pcb.tw || 0.8); }
+
+// ------------------------------------------------------------ informace o součástce
+let infoHidden = (() => { try { return localStorage.getItem('es.info') === '0'; } catch (e) { return false; } })(), infoType = null;
+function infoTarget() {
+  if (sim) return null;
+  if (mode === 'schema') { if (sel.size !== 1) return null; const it = doc.items.find(i => sel.has(i.uid)); return it && !ES.WIRE.has(it.type) && it.type !== ES.NODE ? it.type : null; }
+  if (mode === 'real') { if (rsel.size !== 1) return null; const u = [...rsel][0], g = rsc && rsc.devs.find(d => d.uid === u); return g && g.items[0] ? g.items[0].type : null; }
+  if (mode === 'pcb') { if (psel.size !== 1) return null; const u = [...psel][0], it = doc.items.find(i => i.uid === u); return it ? it.type : null; }
+  return null;
+}
+function updateInfo() {
+  const box = $('#info'); if (!box) return;
+  const t = infoTarget(), e = t != null && window.ES_INFO ? window.ES_INFO.get(t) : null;
+  const btn = $('#infobtn'); if (btn) btn.classList.toggle('on', !infoHidden);
+  if (!e || infoHidden) { box.hidden = true; infoType = null; return; }
+  if (infoType === t && !box.hidden) return;
+  infoType = t; box.hidden = false;
+  box.innerHTML = '<button class="x" title="Skrýt informace (lze zapnout tlačítkem ⓘ)">×</button><h3>' + esc(e.name) + '</h3>' +
+    '<h4>K čemu slouží</h4><p>' + esc(e.what) + '</p><h4>Proč se používá</h4><p>' + esc(e.why) + '</p>' +
+    (e.more.length ? '<p>' + e.more.map(esc).join(' ') + '</p>' : '') + '<h4>Příklady použití</h4><ul>' + e.ex.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
+    (e.norm ? '<p class="norm">' + esc(e.norm) + '</p>' : '');
+  box.querySelector('.x').onclick = () => setInfo(false);
+}
+function setInfo(on) { infoHidden = !on; try { localStorage.setItem('es.info', on ? '1' : '0'); } catch (e) {} infoType = null; updateInfo(); if (on && !infoTarget()) hint('Informace o součástce: klepněte na součástku a zobrazí se, k čemu slouží, proč se používá a příklady použití.'); }
 // záložky Schéma / Kalkulačky
 function setTab(t) {
   if (t === mode) return;
   if (sim && t !== 'calc') simToggle(); // simulace běží buď podle schématu, nebo podle reality
   mode = t;
-  document.body.classList.toggle('calc', t === 'calc'); document.body.classList.toggle('real', t === 'real');
+  document.body.classList.toggle('calc', t === 'calc'); document.body.classList.toggle('real', t === 'real'); document.body.classList.toggle('pcb', t === 'pcb');
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
-  if (t === 'calc') { window.ESCalc.build($('#calcview')); return; }
+  if (t === 'calc') { window.ESCalc.build($('#calcview')); updateInfo(); return; }
+  if (t === 'pcb') { pScene(); pSyncBar(); pSetTool(ptool); const n = pbcache.sc.fps.length; hint(n ? PHINT.select : 'DPS (plošný spoj) se kreslí ze součástek kategorie Elektrotechnika – nakreslete schéma a vraťte se sem.'); if (!pview.fitted) pFit(); else render(); return; }
   hint(sim ? (t === 'real' ? RHINT.sim : HINTS.sim) : t === 'real' ? RHINT[rtool.kind] : HINTS[tool.kind]);
   if (t === 'real' && !rview.fitted) rFit(); else render();
 }
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => { setTab(b.dataset.tab); b.blur(); }));
-buildToolbar(); buildPalette(); buildRealPalette(); setTool({ kind: 'select' }); title();
+buildToolbar(); buildPcbBar(); buildPalette(); buildRealPalette(); setTool({ kind: 'select' }); title();
 { const ns = $('#wnorm'); if (ns) { ns.innerHTML = Object.entries(R.NORMS).map(([k, v]) => '<option value="' + k + '"' + (k === wnorm ? ' selected' : '') + '>' + esc(v.name) + '</option>').join(''); ns.onchange = () => { wnorm = ns.value; try { localStorage.setItem('es.wnorm', wnorm); } catch (e) {} rbad = null; render(); hint('Norma barev vodičů: ' + R.NORMS[wnorm].name + '. Nové vodiče s barvou „A“ se obarví podle ní; stávající přebarvíte tlačítkem.'); ns.blur(); }; } }
 new ResizeObserver(render).observe(stage);
 window.addEventListener('beforeunload', e => { if (dirty && !native) { e.preventDefault(); e.returnValue = ''; } });

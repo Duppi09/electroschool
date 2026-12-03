@@ -74,7 +74,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             }
             let p = NSSavePanel()
             p.nameFieldStringValue = (m["name"] as? String) ?? (isCad ? "schema.cad" : "schema.png")
-            p.allowedFileTypes = [isCad ? "cad" : "png"]
+            let ext = ((p.nameFieldStringValue as NSString).pathExtension).lowercased()
+            p.allowedFileTypes = [isCad ? "cad" : (ext.isEmpty ? "png" : ext)]
             p.beginSheetModal(for: window) { r in if r == .OK, let u = p.url { self.write(data, to: u, cad: isCad) } }
         default: break
         }

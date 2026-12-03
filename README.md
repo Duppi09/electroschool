@@ -15,6 +15,29 @@ Obě verze sdílejí tentýž kód ve složce `app/`.
 open ios/ElectroSchool.xcodeproj   # aplikace pro iPadOS
 ```
 
+### Plošný spoj k vyleptání (záložka DPS)
+Ze schématu z kategorie Elektrotechnika vznikne **jednovrstvá deska plošných spojů**. Spoje jsou jen na spodní straně, součástky jsou nahoře.
+- **Velikost desky:** malá 50 × 50 mm, střední 100 × 80 mm, nebo velká 160 × 100 mm (Eurokarta). Po změně velikosti se součástky rozmístí znovu.
+- **Rozmístění:** „Rozmístit“ zmenší rozložení schématu na desku, takže součástky leží vedle těch, se kterými jsou spojené. Součástky jde táhnout v rastru 1,27 mm a otáčet klávesou R. Spoje k přesunuté součástce se dopočítají samy.
+- **Rozteč vývodů:** každá součástka má výchozí pouzdro, např. rezistor 10,16 mm, LED 2,54 mm, TO-92, TO-220, DIP-4, DIP-14 nebo svorkovnice 5,08 mm. Rozteč, rozteč řad a vrták nastavíte dvojklikem na součástku na desce. Rozteč jde zadat i ve vlastnostech součástky ve schématu.
+- **Trasování:**
+  - Postup: A* v rastru 1,27 mm. Spoje se nesmí křížit a dodržují izolační mezeru 0,4 mm. Když spoj nejde vést, router vytrhne překážející spoje a vede je znovu (rip-up and reroute).
+  - Co zbude, ukazují žluté čáry. Doplníte to tlačítkem „Propojky“ (drátové propojky ze strany součástek), nebo ručním spojem (T) či propojkou (J).
+  - Kontrola mezer označí problémy červenými kroužky.
+- **Export k leptání:** SVG v měřítku 1 : 1. Tiskněte na 100 %.
+  - Motiv mědi: bílé tečky ve ploškách označují středy děr pro vrtání. Pro nažehlení toneru i pro fotocestu tiskněte bez zrcadlení.
+  - Dále osazovací plán, vrtací plán se seznamem vrtáků a kusovník.
+- **Uložení:** deska se ukládá do souboru `.cad` za data reality, pod značkou `#ELECTROSCHOOL-DPS#`.
+- Logická hradla se osazují jako DIP-14 (74HC00/02/04/08/32/86) s napájením VCC (pin 14) a GND (pin 7). Desky Arduino se připojují kolíkovou lištou, která obsahuje jen zapojené piny.
+
+### Informace o součástkách
+Po klepnutí na součástku ve Schématu, v Realitě nebo na desce DPS se zobrazí panel:
+- k čemu součástka slouží,
+- proč se používá,
+- příklady použití.
+
+Panel skryjete křížkem, nebo vypnete a zapnete tlačítkem ⓘ. Texty jsou v `app/info.js`. Test `tools/pcb_test.js` hlídá, že je má každá součástka z palety.
+
 ### Vodič spojuje vždy jen dva body, přesun zapojených prvků
 
 - **Jen dvě svorky:** vodič propojí vždy jen dva body, kde začíná a kde končí. Klik na svorku vodič ukončí a další spoj (1–2, 3–4 …) se začne novým klikem. Svorky, přes které vodič jen prochází, ani vodiče, se kterými se překrývá, se s ním nespojí, takže hřeben přes všechny svorky jističů nedělá zkrat. Odbočka z vodiče se spojí jen napříč a s tečkou. Starší soubory z CADe_SIMU, které na spojování souběhů stavěly, se při otevření rozdělí, takže zapojení zůstane, jak ho autor nakreslil.

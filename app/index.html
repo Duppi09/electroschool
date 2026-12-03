@@ -16,10 +16,12 @@
   <div class="tabs" role="tablist">
     <button class="tab active" data-tab="schema" role="tab">Schéma</button>
     <button class="tab" data-tab="real" role="tab">Realita</button>
+    <button class="tab" data-tab="pcb" role="tab" title="Plošný spoj k vyleptání – jednovrstvá deska ze schématu elektrotechniky">DPS</button>
     <button class="tab" data-tab="calc" role="tab">Kalkulačky</button>
   </div>
   <div class="grp tl" id="tbs" title="Nástroje"></div>
   <div class="grp tl" id="tbr" title="Nástroje"></div>
+  <div class="grp tl" id="tbp" title="Nástroje desky"></div>
   <div class="grp ed">
     <button data-cmd="new" title="Nové schéma (⌘N)">Nový</button>
     <button data-cmd="open" title="Otevřít .cad (⌘O)">Otevřít…</button>
@@ -37,6 +39,7 @@
     <button data-cmd="fit" title="Zobrazit vše">Vše</button>
     <button data-cmd="zoomin" title="Přiblížit">+</button>
     <button data-cmd="png" title="Exportovat obrázek PNG">PNG</button>
+    <button id="infobtn" data-cmd="info" title="Informace o vybrané součástce: k čemu slouží, proč se používá, příklady">ⓘ</button>
   </div>
   <div class="grp sc">
     <button id="autort" data-cmd="autoroute" title="Vodič: klepnete na dva body a všechny vodiče se automaticky přepočítají bez překryvů">Automatické vodiče</button>
@@ -52,6 +55,18 @@
     <button data-cmd="rnorm" title="Obarvit všechny vodiče podle funkce a zvolené normy">Přebarvit podle normy</button>
     <button data-cmd="rchk" title="Najít vodiče, jejichž barva neodpovídá normě">Kontrola barev</button>
   </div>
+  <div class="grp pc">
+    <select id="pcbsize" title="Velikost desky"></select>
+    <select id="pcbw" title="Šířka spojů"></select>
+    <select id="pcbview" title="Pohled na desku"><option value="top">Pohled shora</option><option value="bottom">Pohled zespodu (měď)</option></select>
+  </div>
+  <div class="grp pc">
+    <button data-cmd="pplace" title="Rozmístit součástky na desku podle schématu">Rozmístit</button>
+    <button data-cmd="proute" title="Automaticky vést chybějící spoje po jedné vrstvě" class="primary2">Trasovat</button>
+    <button data-cmd="pjump" title="Nevedené spoje nahradit drátovými propojkami">Propojky</button>
+    <button data-cmd="pclear" title="Smazat všechny spoje">Smazat spoje</button>
+    <button data-cmd="pexport" title="Uložit motiv mědi, osazovací a vrtací plán (SVG 1:1) a kusovník">Export k leptání…</button>
+  </div>
   <div class="grp right ed">
     <span id="simmsg"></span>
     <button id="simbtn" data-cmd="sim" class="primary" title="Spustit / zastavit simulaci (⌘R)">▶ Simulace</button>
@@ -60,7 +75,7 @@
 <main>
   <aside id="palette" class="pal"></aside>
   <aside id="rpalette" class="pal"></aside>
-  <div id="stage"><canvas id="cv"></canvas></div>
+  <div id="stage"><canvas id="cv"></canvas><div id="info" hidden></div></div>
 </main>
 <div id="calcview"></div>
 <footer id="status"><span id="hint"></span><span id="pos"></span></footer>
@@ -71,6 +86,8 @@
 <script src="core.js"></script>
 <script src="symbols.js"></script>
 <script src="elec.js"></script>
+<script src="pcb.js"></script>
+<script src="info.js"></script>
 <script src="real.js"></script>
 <script src="examples.js"></script>
 <script src="calc.js"></script>

@@ -1,0 +1,23 @@
+// Test plošného spoje: jsc app/core.js app/elec.js app/pcb.js tools/pcb_test.js -- Priklady/*.cad
+let bad = 0; const ok = (c, m) => { if (!c) { bad++; print('CHYBA: ' + m); } };
+for (const f of arguments) {
+  const doc = ES.parseCad(readFile(f)); ES.PCB.sync(doc); ES.PCB.placeAll(doc);
+  const sc0 = ES.PCB.scene(doc); if (!sc0.fps.length) continue;
+  const r = ES.PCB.autoroute(doc), sc = ES.PCB.scene(doc), drc = ES.PCB.drc(sc);
+  ok(drc.length === 0, f + ': izolační mezery ' + drc.length);
+  // žádný spoj nesmí spojit dvě různé sítě
+  ok(ES.PCB.validate(doc) === 0, f + ': spoj přes dvě sítě');
+  // uložení a načtení zachová desku
+  const d2 = ES.parseCad(ES.serializeCad(doc));
+  ok(d2.pcb && d2.pcb.tracks.length === doc.pcb.tracks.length && Object.keys(d2.pcb.pos).length === Object.keys(doc.pcb.pos).length, f + ': uložení DPS');
+  // propojky doplní zbytek
+  ES.PCB.addJumpers(doc); ok(ES.PCB.ratsnest(ES.PCB.scene(doc)).length === 0, f + ': po propojkách zbývají spoje');
+  print(f.replace(/.*\//, '') + ': ' + sc.fps.length + ' součástek, vedeno ' + doc.pcb.tracks.filter(t => !t.j).length + ' spojů, propojek ' + doc.pcb.tracks.filter(t => t.j).length + ', ' + r.ms + ' ms');
+}
+// rozteč: uživatelská hodnota se projeví na ploškách
+{ const doc = { items: [], trailer: ES.DEFAULT_TRAILER }; const it = ES.newItem(20210, 0, 0); it.t[0] = 'R1'; doc.items.push(it);
+  doc.pcb = ES.PCB.empty('s'); doc.pcb.fp[it.uid] = { p: 7.62 }; const f = ES.PCB.footprint(it, doc.pcb, null);
+  ok(Math.abs(f.pads[1].x - f.pads[0].x - 7.62) < 1e-9, 'rozteč 7,62 mm'); }
+// info o všech součástkách z palety
+{ let miss = 0; for (const c of ES.CATS) for (const k of c.items) if (!ES_INFO.get(k)) miss++; ok(miss === 0, 'chybí info u ' + miss + ' součástek'); }
+print(bad ? 'CHYB: ' + bad : 'DPS OK');

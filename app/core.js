@@ -215,6 +215,12 @@ function parseCad(text) {
     pos = end;
   }
   const doc = { items, trailer };
+  // rozšíření ElectroSchool: plošný spoj (DPS) – uložen až za realitou
+  const pi = trailer.indexOf(PCB_TAG.trim());
+  if (pi >= 0) {
+    try { if (root.ES && root.ES.PCB) doc.pcb = root.ES.PCB.fromFile(JSON.parse(trailer.slice(pi + PCB_TAG.trim().length)), items); else doc.pcbRaw = trailer.slice(pi + PCB_TAG.trim().length); } catch (e) { /* poškozená data DPS se ignorují */ }
+    trailer = trailer.slice(0, trailer.slice(pi - 2, pi) === '\r\n' ? pi - 2 : pi); doc.trailer = trailer;
+  }
   // rozšíření ElectroSchool: realistické zapojení (pozice přístrojů, barvy, vodiče) za koncem souboru
   const ri = trailer.indexOf(REAL_TAG.trim());
   if (ri >= 0) {
@@ -249,6 +255,7 @@ function splitAtTerms(doc) {
   return add.length;
 }
 const REAL_TAG = '\r\n#ELEKTROSIMU-REALITA#';
+const PCB_TAG = '\r\n#ELECTROSCHOOL-DPS#';
 const ENDS_TAG = '\r\n#ELECTROSCHOOL-VODIC-JEN-KONCE#';
 function emptyReal() { return { pos: {}, col: {}, wires: [] }; }
 function realFromFile(j, items) {
@@ -286,6 +293,7 @@ function serializeCad(doc) {
   out += (doc.trailer || DEFAULT_TRAILER) + ENDS_TAG;
   const r = doc.real;
   if (r && (r.wires.length || Object.keys(r.pos).length || Object.keys(r.col).length)) out += REAL_TAG + JSON.stringify(realToFile(r, items));
+  if (doc.pcb && root.ES && root.ES.PCB && root.ES.PCB.hasData(doc.pcb)) out += PCB_TAG + JSON.stringify(root.ES.PCB.toFile(doc.pcb, items));
   return out;
 }
 
