@@ -35,15 +35,16 @@
     <button data-cmd="delete" title="Smazat (⌫)">✕</button>
   </div>
   <div class="grp ed">
-    <button data-cmd="zoomout" title="Oddálit">−</button>
-    <button data-cmd="fit" title="Zobrazit vše">Vše</button>
-    <button data-cmd="zoomin" title="Přiblížit">+</button>
-    <button data-cmd="png" title="Exportovat obrázek PNG">PNG</button>
-    <button id="infobtn" data-cmd="info" title="Informace o vybrané součástce: k čemu slouží, proč se používá, příklady">ⓘ</button>
+    <button data-cmd="zoomout" title="Oddálit (−)">−</button>
+    <button data-cmd="fit" title="Zobrazit vše (F)">Vše</button>
+    <button data-cmd="zoomin" title="Přiblížit (+)">+</button>
+    <button data-cmd="png" title="Exportovat obrázek PNG (⌘E)">PNG</button>
+    <button id="infobtn" data-cmd="info" title="Informace o součástce: k čemu slouží, proč se používá, příklady (I)">ⓘ</button>
+    <button data-cmd="keys" title="Klávesové zkratky (?)">⌨</button>
   </div>
   <div class="grp sc">
-    <button id="autort" data-cmd="autoroute" title="Vodič: klepnete na dva body a všechny vodiče se automaticky přepočítají bez překryvů">Automatické vodiče</button>
-    <button data-cmd="reroute" title="Přepočítat všechny vodiče schématu tak, aby se nepřekrývaly">Přetrasovat</button>
+    <button id="autort" data-cmd="autoroute" title="Vodič: klepnete na dva body a všechny vodiče se automaticky přepočítají bez překryvů (A)">Automatické vodiče</button>
+    <button data-cmd="reroute" title="Přepočítat všechny vodiče schématu tak, aby se nepřekrývaly (P)">Přetrasovat</button>
   </div>
   <div class="grp rl">
     <button data-cmd="rfrom" title="Natáhnout vodiče v realitě podle schématu">⇣ Zapojit podle schématu</button>
@@ -58,18 +59,18 @@
   <div class="grp pc">
     <select id="pcbsize" title="Velikost desky"></select>
     <select id="pcbw" title="Šířka spojů"></select>
-    <select id="pcbview" title="Pohled na desku"><option value="top">Pohled shora</option><option value="bottom">Pohled zespodu (měď)</option></select>
+    <select id="pcbview" title="Pohled na desku (B)"><option value="top">Pohled shora</option><option value="bottom">Pohled zespodu (měď)</option></select>
   </div>
   <div class="grp pc">
-    <button data-cmd="pplace" title="Rozmístit součástky na desku podle schématu">Rozmístit</button>
-    <button data-cmd="proute" title="Automaticky vést chybějící spoje po jedné vrstvě" class="primary2">Trasovat</button>
-    <button data-cmd="pjump" title="Nevedené spoje nahradit drátovými propojkami">Propojky</button>
+    <button data-cmd="pplace" title="Rozmístit součástky na desku podle schématu (L)">Rozmístit</button>
+    <button data-cmd="proute" title="Automaticky vést chybějící spoje po jedné vrstvě (A)" class="primary2">Trasovat</button>
+    <button data-cmd="pjump" title="Nevedené spoje nahradit drátovými propojkami (P)">Propojky</button>
     <button data-cmd="pclear" title="Smazat všechny spoje">Smazat spoje</button>
-    <button data-cmd="pexport" title="Uložit motiv mědi, osazovací a vrtací plán (SVG 1:1) a kusovník">Export k leptání…</button>
+    <button data-cmd="pexport" title="Uložit motiv mědi, osazovací a vrtací plán (SVG 1:1) a kusovník (X)">Export k leptání…</button>
   </div>
   <div class="grp right ed">
     <span id="simmsg"></span>
-    <button id="simbtn" data-cmd="sim" class="primary" title="Spustit / zastavit simulaci (⌘R)">▶ Simulace</button>
+    <button id="simbtn" data-cmd="sim" class="primary" title="Spustit / zastavit simulaci (⌘R / F5, Esc zastaví)">▶ Simulace</button>
   </div>
 </header>
 <main>

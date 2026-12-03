@@ -15,6 +15,30 @@ Obě verze sdílejí tentýž kód ve složce `app/`.
 open ios/ElectroSchool.xcodeproj   # aplikace pro iPadOS
 ```
 
+### Klávesové zkratky
+Přehled zkratek otevřete klávesou **?**, **F1**, **⌘/** nebo tlačítkem ⌨. Na Macu je v menu Nápověda.
+- **Všude:**
+  - ⌘1–⌘4 přepne záložky Schéma, Realita, DPS a Kalkulačky.
+  - ⌘R nebo F5 spustí a zastaví simulaci, Esc běžící simulaci zastaví.
+  - ⌘E exportuje PNG.
+  - F zobrazí vše, + a − přibližují a oddalují.
+  - / skočí do hledání v paletě.
+  - Q přepíná poslední nástroj a kurzor, I zapíná a vypíná informace o součástce.
+- **Schéma:**
+  - V je výběr, W, N a E kreslí vodič fázový, nulový a PE.
+  - A zapíná automatické vodiče, P přetrasuje vodiče, T vloží text.
+  - R otočí výběr, Enter otevře vlastnosti a ⌘D duplikuje výběr.
+  - ⇧ + šipky posunou výběr o 5 kroků rastru.
+- **Realita:**
+  - V je výběr, W kreslí vodič.
+  - 0–9 volí barvu vodiče (0 = automaticky podle normy).
+  - Enter otevře vlastnosti přístroje.
+- **DPS:**
+  - V je výběr, T ruční spoj, J propojka.
+  - A trasuje, P doplní propojky, L rozmístí součástky.
+  - R otočí součástku, B přepne pohled shora a zespodu, X otevře export k leptání.
+  - Enter nastaví rozteč, ⇧ + šipky posunou součástku o 5,08 mm.
+
 ### Plošný spoj k vyleptání (záložka DPS)
 Ze schématu z kategorie Elektrotechnika vznikne **jednovrstvá deska plošných spojů**. Spoje jsou jen na spodní straně, součástky jsou nahoře.
 - **Velikost desky:** malá 50 × 50 mm, střední 100 × 80 mm, nebo velká 160 × 100 mm (Eurokarta). Po změně velikosti se součástky rozmístí znovu.

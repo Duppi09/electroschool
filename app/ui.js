@@ -772,6 +772,19 @@ window.addEventListener('keydown', e => {
   if (mod && k === '-') { e.preventDefault(); cmd('zoomout'); return; }
   if (mod && k === '0') { e.preventDefault(); cmd('fit'); return; }
   if (k === 'q' && !mod && !e.altKey) { e.preventDefault(); toggleLast(); return; }
+  // společné zkratky všech záložek
+  if ((k === '?' || k === 'f1' || (mod && k === '/')) && !e.altKey) { e.preventDefault(); showKeys(); return; }
+  if (mod && '1234'.includes(k) && k.length === 1) { e.preventDefault(); setTab(['schema', 'real', 'pcb', 'calc'][+k - 1]); return; }
+  if (mod && k === 'e') { e.preventDefault(); cmd('png'); return; }
+  if (k === 'f5') { e.preventDefault(); if (mode !== 'pcb') cmd('sim'); return; }
+  if (!mod && !e.altKey) {
+    if (k === 'escape' && sim && mode !== 'pcb') { e.preventDefault(); simToggle(); return; }
+    if (k === 'i') { cmd('info'); return; }
+    if (k === 'f') { cmd('fit'); return; }
+    if (k === '+' || k === '=') { cmd('zoomin'); return; }
+    if (k === '-') { cmd('zoomout'); return; }
+    if (k === '/') { e.preventDefault(); const q = document.querySelector(mode === 'real' ? '#rpalette .palsearch' : '#palette .palsearch'); if (q && mode !== 'pcb') { q.focus(); q.select(); } return; }
+  }
   if (mode === 'real' && !(mod && 'zy'.includes(k))) { rKey(e, k, mod); return; }
   if (mode === 'pcb' && !(mod && 'zy'.includes(k))) { pKey(e, k, mod); return; }
   if (k === 'escape') { if (sim) return; if (tool.kind === 'wire' && (tool.start || tool.a)) { tool.start = null; tool.a = null; render(); } else { sel = new Set(); setTool({ kind: 'select' }); } return; }
@@ -785,7 +798,15 @@ window.addEventListener('keydown', e => {
   else if (k === 'delete' || k === 'backspace') { e.preventDefault(); del(); }
   else if (k === 'r' && !mod) rotateSel();
   else if (k === 'w' && !mod) setTool({ kind: 'wire', type: 4000 });
-  else if (k.startsWith('arrow') && sel.size) { e.preventDefault(); pushUndo(); const cp = compMovePlan(); moveItems(k === 'arrowleft' ? -G : k === 'arrowright' ? G : 0, k === 'arrowup' ? -G : k === 'arrowdown' ? G : 0); if (cp) compMoveEnd(cp); touch(); render(); }
+  else if (k === 'n' && !mod) setTool({ kind: 'wire', type: 4009 });
+  else if (k === 'e' && !mod) setTool({ kind: 'wire', type: 4010 });
+  else if (k === 'v' && !mod) { setTool({ kind: 'select' }); }
+  else if (k === 't' && !mod) setTool({ kind: 'text', type: 8 });
+  else if (k === 'a' && !mod) cmd('autoroute');
+  else if (k === 'p' && !mod && e.shiftKey === false) cmd('reroute');
+  else if (mod && k === 'd') { e.preventDefault(); if (sel.size) { copy(); paste(); } }
+  else if (k === 'enter' && !mod) { const its = doc.items.filter(i => sel.has(i.uid)); if (its.length === 1) { e.preventDefault(); editProps(its[0]); } }
+  else if (k.startsWith('arrow') && sel.size) { e.preventDefault(); pushUndo(); const cp = compMovePlan(); { const st = e.shiftKey ? 5 * G : G; moveItems(k === 'arrowleft' ? -st : k === 'arrowright' ? st : 0, k === 'arrowup' ? -st : k === 'arrowdown' ? st : 0); } if (cp) compMoveEnd(cp); touch(); render(); }
 });
 window.addEventListener('keyup', e => { if (e.key === ' ') spaceDown = false; });
 
@@ -918,6 +939,7 @@ stage.addEventListener('drop', async e => { e.preventDefault(); const f = e.data
 async function cmd(c) {
   if (dlg.open) return;
   if (c === 'info') { setInfo(infoHidden); return; }
+  if (c === 'keys') { showKeys(); return; }
   if (mode === 'pcb') { if (['copy', 'paste', 'selectall', 'sim', 'autoroute', 'reroute'].includes(c)) return; if (['delete', 'cut', 'rotate', 'fit', 'png', 'pexport', 'pplace', 'proute', 'pjump', 'pclear'].includes(c)) return pcmd(c); }
   else if (/^p(export|place|route|jump|clear)$/.test(c)) return;
   if (mode === 'calc' && !['new', 'open', 'save', 'saveas', 'sim', 'png'].includes(c)) return;
@@ -1040,12 +1062,12 @@ const tbCanvas = draw => { const c = document.createElement('canvas'); c.width =
 function buildToolbar() {
   const mkb = (box, title, content, fn) => { const b = document.createElement('button'); b.className = 'tbt'; b.title = title; if (typeof content === 'string') b.textContent = content; else b.append(content); b.onclick = () => { fn(); b.blur(); }; box.append(b); return b; };
   const s = $('#tbs'); s.innerHTML = '';
-  mkb(s, 'Výběr a přesun (Esc)', '↖︎', () => setTool({ kind: 'select' }))._tool = { kind: 'select' };
-  for (const [type, title] of [[4000, 'Vodič (W)'], [4009, 'Nulový vodič N'], [4010, 'Ochranný vodič PE']]) mkb(s, title, tbCanvas(toolIcon({ kind: 'wire', type })), () => setTool({ kind: 'wire', type }))._tool = { kind: 'wire', type };
+  mkb(s, 'Výběr a přesun (V, Esc)', '↖︎', () => setTool({ kind: 'select' }))._tool = { kind: 'select' };
+  for (const [type, title] of [[4000, 'Vodič (W)'], [4009, 'Nulový vodič N (N)'], [4010, 'Ochranný vodič PE (E)']]) mkb(s, title, tbCanvas(toolIcon({ kind: 'wire', type })), () => setTool({ kind: 'wire', type }))._tool = { kind: 'wire', type };
   lastBtn = mkb(s, 'Přepnout mezi poslední součástkou / vodičem a kurzorem (Q)', tbCanvas(() => {}), toggleLast); lastBtn.classList.add('last');
   const r = $('#tbr'); r.innerHTML = '';
-  mkb(r, 'Výběr a přesun (Esc)', '↖︎', () => rSetTool({ kind: 'select' }))._rt = { kind: 'select' };
-  rWireCanvas = tbCanvas(() => {}); mkb(r, 'Vodič (W) – barvu zvolíte v paletě', rWireCanvas, () => rSetTool({ kind: 'wire', name: 'wire' }))._rt = { kind: 'wire', name: 'wire' };
+  mkb(r, 'Výběr a přesun (V, Esc)', '↖︎', () => rSetTool({ kind: 'select' }))._rt = { kind: 'select' };
+  rWireCanvas = tbCanvas(() => {}); mkb(r, 'Vodič (W) – barvu zvolíte v paletě nebo klávesou 0–9', rWireCanvas, () => rSetTool({ kind: 'wire', name: 'wire' }))._rt = { kind: 'wire', name: 'wire' };
   lastRBtn = mkb(r, 'Přepnout mezi posledním přístrojem / vodičem a kurzorem (Q)', tbCanvas(() => {}), toggleLast); lastRBtn.classList.add('last');
   drawLastBtns();
 }
@@ -1207,6 +1229,9 @@ function rKey(e, k, mod) {
   if (k === 'escape') { if (rdraft) rdraft = null; else { rsel = new Set(); rwsel = -1; rSetTool({ kind: 'select' }); } render(); return; }
   if (k === 'delete' || k === 'backspace') { e.preventDefault(); if (rdraft) { if (rdraft.p.length) rdraft.p.pop(); else rdraft = null; render(); } else rDelete(); return; }
   if (k === 'w') rSetTool({ kind: 'wire', name: 'wire' });
+  if (k === 'v') rSetTool({ kind: 'select' });
+  if (/^[0-9]$/.test(k)) { const sw = document.querySelectorAll('#rpalette .swatch'); if (sw[+k]) sw[+k].click(); return; }
+  if (k === 'enter' && rsel.size === 1) { e.preventDefault(); const g = rScene().devs.find(d => rsel.has(d.uid)); if (g) rEditDevice(g); return; }
   if (k.startsWith('arrow') && rsel.size) { e.preventDefault(); pushUndo(); const dx = k === 'arrowleft' ? -1 : k === 'arrowright' ? 1 : 0, dy = k === 'arrowup' ? -1 : k === 'arrowdown' ? 1 : 0; for (const u of rsel) { const p = doc.real.pos[u]; if (p) { p[0] += dx; p[1] += dy; } } touch(); render(); }
 }
 function rDelete() {
@@ -1517,7 +1542,14 @@ function pKey(e, k, mod) {
   if (k === 'r' && !mod) { pRotate(); return; }
   if (k === 't' && !mod) { pSetTool('track'); return; }
   if (k === 'j' && !mod) { pSetTool('jumper'); return; }
-  if (k.startsWith('arrow') && psel.size) { e.preventDefault(); pushUndo(); const dx = k === 'arrowleft' ? -P.G : k === 'arrowright' ? P.G : 0, dy = k === 'arrowup' ? -P.G : k === 'arrowdown' ? P.G : 0;
+  if (k === 'v' && !mod) { pSetTool('select'); return; }
+  if (k === 'a' && !mod) { pcmd('proute'); return; }
+  if (k === 'p' && !mod) { pcmd('pjump'); return; }
+  if (k === 'l' && !mod) { pcmd('pplace'); return; }
+  if (k === 'b' && !mod) { pbottom = !pbottom; $('#pcbview').value = pbottom ? 'bottom' : 'top'; render(); hint(pbottom ? 'Pohled zespodu (strana mědi).' : 'Pohled shora (strana součástek).'); return; }
+  if (k === 'x' && !mod) { pcmd('pexport'); return; }
+  if (k === 'enter' && psel.size === 1) { e.preventDefault(); const f = pScene().fps.find(f => psel.has(f.it.uid)); if (f) { const r = cv.getBoundingClientRect(), x = pbottom ? doc.pcb.W - f.x : f.x; pDbl({ clientX: r.left + pview.ox + x * pview.s, clientY: r.top + pview.oy + f.y * pview.s }); } return; }
+  if (k.startsWith('arrow') && psel.size) { e.preventDefault(); pushUndo(); const st = e.shiftKey ? 2 * P.IN : P.G, dx = k === 'arrowleft' ? -st : k === 'arrowright' ? st : 0, dy = k === 'arrowup' ? -st : k === 'arrowdown' ? st : 0;
     for (const u of psel) { const p = doc.pcb.pos[u]; p[0] = Math.round((p[0] + (pbottom ? -dx : dx)) * 1000) / 1000; p[1] = Math.round((p[1] + dy) * 1000) / 1000; } ver++; pAfterMove(new Set(psel)); }
 }
 async function pcmd(c) {
@@ -1560,7 +1592,7 @@ function pExport() {
 function saveOut(name, u8, mime, desc, ext) { if (native) native.postMessage({ cmd: 'export', name, data: b64(u8) }); else webSave(name, u8, mime, [{ description: desc, accept: { [mime]: [ext] } }]); }
 function buildPcbBar() {
   const b = $('#tbp'); if (!b) return; b.innerHTML = '';
-  [['select', '↖', 'Výběr a přesun součástek (Esc)'], ['track', '⌇', 'Ruční spoj mezi dvěma ploškami (T)'], ['jumper', '⌒', 'Drátová propojka (J)']].forEach(([k, i, t]) => {
+  [['select', '↖', 'Výběr a přesun součástek (V)'], ['track', '⌇', 'Ruční spoj mezi dvěma ploškami (T)'], ['jumper', '⌒', 'Drátová propojka (J)']].forEach(([k, i, t]) => {
     const e = document.createElement('button'); e.className = 'tbt'; e.dataset.pt = k; e.textContent = i; e.title = t; e.onclick = () => { pSetTool(k); e.blur(); }; b.append(e);
   });
   const sz = $('#pcbsize'); sz.innerHTML = Object.entries(P.SIZES).map(([k, v]) => '<option value="' + k + '">' + v.name + '</option>').join('');
@@ -1571,6 +1603,22 @@ function buildPcbBar() {
 }
 function pSyncBar() { if (!doc.pcb) return; $('#pcbsize').value = doc.pcb.size in P.SIZES ? doc.pcb.size : 'm'; $('#pcbw').value = String(doc.pcb.tw || 0.8); }
 
+
+// ------------------------------------------------------------ přehled klávesových zkratek (? / F1 / ⌘/)
+const KEYS = [
+  ['Všude', [['?  ·  F1  ·  ⌘/', 'tento přehled zkratek'], ['⌘1 / ⌘2 / ⌘3 / ⌘4', 'Schéma / Realita / DPS / Kalkulačky'], ['⌘N · ⌘O · ⌘S · ⇧⌘S', 'nový · otevřít · uložit · uložit jako'], ['⌘Z · ⇧⌘Z (⌘Y)', 'zpět · znovu'], ['⌘E', 'export obrázku PNG'],
+    ['⌘R  ·  F5', 'spustit / zastavit simulaci'], ['Esc', 'zrušit akci, zpět na výběr (v simulaci ji zastaví)'], ['F  ·  ⌘0', 'zobrazit vše'], ['+ / −  (⌘+ / ⌘−)', 'přiblížit / oddálit'], ['mezerník + tažení', 'posun pohledu'],
+    ['/', 'hledat v paletě'], ['Q', 'přepnout poslední součástku / vodič ⇄ kurzor'], ['I', 'zapnout / vypnout informace o součástce']]],
+  ['Schéma', [['V', 'výběr'], ['W · N · E', 'vodič fázový / nulový (N) / ochranný (PE)'], ['A', 'automatické vodiče zap / vyp'], ['P', 'přetrasovat všechny vodiče'], ['T', 'text'], ['R', 'otočit výběr (při vkládání otočí vkládanou součástku)'],
+    ['Enter', 'vlastnosti vybrané součástky'], ['⌫ · Delete', 'smazat výběr'], ['⌘C · ⌘X · ⌘V · ⌘D', 'kopírovat · vyjmout · vložit · duplikovat'], ['⌘A', 'vybrat vše'], ['šipky · ⇧ + šipky', 'posun výběru o 1 / 5 kroků rastru'], ['⇧ + klik', 'přidat / odebrat z výběru']]],
+  ['Realita', [['V · W', 'výběr · vodič'], ['0 – 9', 'barva vodiče (0 = automaticky podle normy)'], ['Enter', 'vlastnosti vybraného přístroje'], ['⌫', 'smazat (při kreslení vodiče poslední zlom)'], ['šipky', 'posun přístroje']]],
+  ['DPS', [['V · T · J', 'výběr · ruční spoj · drátová propojka'], ['A', 'trasovat'], ['P', 'doplnit propojky'], ['L', 'rozmístit součástky'], ['R', 'otočit součástku'], ['B', 'pohled shora / zespodu'], ['X', 'export k leptání'], ['Enter', 'rozteč a vrták vybrané součástky'], ['⌫', 'smazat vybraný spoj'], ['šipky · ⇧ + šipky', 'posun o 1,27 / 5,08 mm']]],
+];
+function showKeys() {
+  if (dlg.open) return;
+  const mac = /Mac|iPad|iPhone/.test(navigator.platform) || native, fix = s => mac ? s : s.replace(/⌘/g, 'Ctrl+').replace(/⇧/g, 'Shift+');
+  ask('<h2>Klávesové zkratky</h2><div class="keys">' + KEYS.map(([t, rows]) => '<h4>' + t + '</h4><table>' + rows.map(([k, d]) => '<tr><td><kbd>' + esc(fix(k)) + '</kbd></td><td>' + esc(d) + '</td></tr>').join('') + '</table>').join('') + '</div>', [['ok', 'Zavřít']]);
+}
 // ------------------------------------------------------------ informace o součástce
 let infoHidden = (() => { try { return localStorage.getItem('es.info') === '0'; } catch (e) { return false; } })(), infoType = null;
 function infoTarget() {

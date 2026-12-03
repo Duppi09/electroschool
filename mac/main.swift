@@ -192,7 +192,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         ])
         sub("Zobrazení", [item("Přiblížit", "zoomin", "+"), item("Oddálit", "zoomout", "-"), item("Zobrazit vše", "fit", "0")])
         sub("Simulace", [item("Spustit / zastavit simulaci", "sim", "r")])
-        sub("Nástroje", [tab("Schéma", "schema", "1"), tab("Realita", "real", "2"), tab("Kalkulačky", "calc", "3")])
+        sub("Nástroje", [tab("Schéma", "schema", "1"), tab("Realita", "real", "2"), tab("DPS (plošný spoj)", "pcb", "3"), tab("Kalkulačky", "calc", "4")])
+        sub("Nápověda", [item("Klávesové zkratky", "keys", "/")])
         sub("Okno", [
             NSMenuItem(title: "Minimalizovat", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"),
             NSMenuItem(title: "Zvětšit", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: ""),
