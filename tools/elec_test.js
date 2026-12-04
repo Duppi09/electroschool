@@ -130,4 +130,9 @@ for (const U of [24, 5]) {
 { const { doc, its } = mk([[20200, 0, 0, { t6: 12 }], [8000, 30, 0], [9000, 90, 0]], [[0, 0, 30, 0], [30, 12, 90, 0], [90, 12, 0, 12]]);
   const st = run(doc, 0.1); ES.simPress(st, its[1], true); for (let i = 0; i < 3; i++) ES.simStep(st, 0.04);
   ok(st.coil[ES.keyOf(its[2])] && Math.round(st.volt[its[2].uid]) === 12, 'cívka na 12 V baterii dostane 12 V a přitáhne (jmenovité napětí podle zdroje)'); }
+{ // nezapojený výstupní pin nesmí hlásit přetížení
+  const doc = { items: [], trailer: ES.DEFAULT_TRAILER }; const b = ES.newItem(20301, 0, 0); b.t[0] = 'U1'; ES.Elec.setSketch(b, 'void setup(){ pinMode(13, OUTPUT); }\nvoid loop(){ digitalWrite(13, HIGH); delay(100); }\n'); doc.items.push(b);
+  const st = ES.simStart(doc, false); for (let i = 0; i < 20; i++) ES.simStep(st, 0.05);
+  ok(!/přetížený/.test(st.msg || ''), 'nezapojený pin D13 v HIGH – bez hlášení přetížení');
+}
 print(fails ? fails + ' CHYB' : 'VŠE OK');

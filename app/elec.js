@@ -703,7 +703,10 @@ E.step = function (st, dt) {
       case 'board': {
         const bd = S.boards.find(x => x.c === c), B = BOARDS[d.board], gnd = Vn(c.tn[B.idx.GND]);
         r.pins = {}; for (const p of B.pins) { if (!/^[DA]\d+$/.test(p.n)) continue; const m = bd.mode[p.n], v = Vn(c.tn[B.idx[p.n]]) - gnd; r.pins[p.n] = { out: m === 1, v: m === 1 ? (bd.duty[p.n] !== undefined ? bd.duty[p.n] : bd.out[p.n] || 0) : v / 5, V: v, pull: m === 2 };
-          if (m === 1) { const I = (5 * r.pins[p.n].v - v) / 25; r.pins[p.n].I = I; if (Math.abs(I) > 0.04) live.push(nm + ': pin ' + p.n + ' je přetížený (' + fmt(Math.abs(I), 'A') + ', max. 40 mA) – chybí rezistor?'); } }
+          // nezapojený pin (nic na něm není) – žádný proud, žádné přetížení
+          const pn = c.tn[B.idx[p.n]], conn = pn === S.ref || S.V.has(pn);
+          if (m === 1 && !conn) { r.pins[p.n].I = 0; r.pins[p.n].V = 5 * r.pins[p.n].v; }
+          else if (m === 1) { const I = (5 * r.pins[p.n].v - v) / 25; r.pins[p.n].I = I; if (Math.abs(I) > 0.04) live.push(nm + ': pin ' + p.n + ' je přetížený (' + fmt(Math.abs(I), 'A') + ', max. 40 mA) – chybí rezistor?'); } }
         r.serial = bd.serial.concat(bd.line ? [bd.line] : []); r.err = bd.err; if (bd.err) live.push(nm + ': ' + bd.err);
         break;
       }
