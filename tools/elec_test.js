@@ -135,4 +135,14 @@ for (const U of [24, 5]) {
   const st = ES.simStart(doc, false); for (let i = 0; i < 20; i++) ES.simStep(st, 0.05);
   ok(!/přetížený/.test(st.msg || ''), 'nezapojený pin D13 v HIGH – bez hlášení přetížení');
 }
+// přijímač 433 MHz SRX882S: CS na VCC, DATA přes 10 kΩ k zemi; klik = signál
+{ const mkRf = cs => mk([[20200, 0, 0, { t6: 5, t7: 0 }], [20284, 30, 0], [20210, 60, 0, { t6: '10k' }]],
+    [[0, 0, 30, 18], [0, 12, 36, 18], [48, 18, 60, 0], [60, 12, 0, 12]].concat(cs ? [[42, 18, 30, 18]] : []));
+  { const { doc, its } = mkRf(true), st = run(doc, 0.2); ok(res(st, its[2]).V < 0.1 && res(st, its[1]).on, 'SRX882S bez signálu: DATA = 0 (' + res(st, its[2]).V.toFixed(2) + ' V)');
+    const c = st.byUid.get(its[1].uid); E.press(st, c, true); for (let i = 0; i < 5; i++) ES.simStep(st, 0.04);
+    ok(res(st, its[2]).V > 4.3, 'SRX882S se signálem: DATA = 1 (' + res(st, its[2]).V.toFixed(2) + ' V)');
+    ok(near(res(st, its[1]).I, 0.0028, 0.0003), 'odběr ' + (res(st, its[1]).I * 1000).toFixed(2) + ' mA'); }
+  { const { doc, its } = mkRf(false), st = run(doc, 0.1), c = st.byUid.get(its[1].uid); E.press(st, c, true); for (let i = 0; i < 5; i++) ES.simStep(st, 0.04);
+    ok(res(st, its[2]).V < 0.1 && /CS/.test((st.elec.live || []).join(' ') + (st.msg || '')), 'SRX882S s nezapojeným CS spí a hlásí to'); }
+}
 print(fails ? fails + ' CHYB' : 'VŠE OK');

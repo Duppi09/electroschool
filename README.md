@@ -106,7 +106,7 @@ Simulace počítá stejnosměrný obvod uzlovou metodou, nelineární prvky (dio
 Dvojklik na desku Arduino otevře editor programu se sedmi ukázkami. Jazyk je zjednodušené Arduino (C/C++): setup/loop, pinMode, digitalWrite/Read, analogRead/Write (PWM), delay, millis, map, Serial.print/println, proměnné, pole, if/for/while a vlastní funkce. Výstup sériové linky se zobrazí pod deskou. Program se ukládá do souboru .cad.
 
 Další prvky:
-- **Moduly a čidla:** měnič step-down (LM2596, snižující, potřebuje na vstupu aspoň o 1,5 V víc), měnič step-up (MT3608, zvyšující, do 28 V), účinnost 90 %. Indukční přibližovací čidla PNP NO a NPN NO pro 10–30 V DC (ČSN EN 60947-5-2), vodiče BN, BU a BK, klepnutí = přiblížení kovu.
+- **Moduly a čidla:** měnič step-down (LM2596, snižující, potřebuje na vstupu aspoň o 1,5 V víc), měnič step-up (MT3608, zvyšující, do 28 V), účinnost 90 %. Indukční přibližovací čidla PNP NO a NPN NO pro 10–30 V DC (ČSN EN 60947-5-2), vodiče BN, BU a BK, klepnutí = přiblížení kovu. Rádiový přijímač 433 MHz ASK (NiceRF SRX882S): VCC 2,4–5,5 V, GND, CS (1 = příjem, 0 = spánek), DATA, ANT; klepnutí = signál z ovladače (Shift = držet), DATA pak dá log. 1; na DPS 7pinová lišta 2,54 mm.
 - **Optočlen PC817:** LED a fototranzistor, galvanicky oddělené, s nastavitelným proudovým přenosem CTR. **Fototranzistor** řízený osvětlením.
 - **Fotorezistory GL5516, GL5528, GL5537, GL5549:** odpor podle osvětlení R = R₁₀ · (E/10 lx)^−γ. Klikáním se mění osvětlení: tma, šero, místnost, den, slunce.
 

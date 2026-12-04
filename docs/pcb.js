@@ -51,6 +51,7 @@ function base(it) {
     case 'motor': return Object.assign(TERM(2, ['+', '−']), { pkg: 'svorkovnice k motorku' });
     case 'bat': case 'dc': case 'sq': return Object.assign(TERM(2, ['+', '−']), { pkg: 'svorkovnice napájení' });
     case 'prox': return Object.assign(TERM(3, ['BN', 'BU', 'BK']), { pkg: 'svorkovnice čidla' });
+    case 'rf': return { lay: 'line', n: 7, p: 2.54, d: 1.0, map: [4, 1, 0, 2, 3, 1, null], out: 'header', lab: ['ANT', 'GND', 'VCC', 'CS', 'DATA', 'GND', 'ANT'], pkg: 'modul SRX882S (7 pinů)' };
     case 'am': return { lay: 'line', n: 2, p: 2.54, d: 1.0, map: [0, 1], out: 'header', pkg: 'kolíky + propojka (měření proudu)' };
     case 'conv': return { lay: 'module', n: 4, p: d.boost ? 30.48 : 38.1, rs: d.boost ? 12.7 : 15.24, d: 1.2, lab: ['IN+', 'IN−', 'OUT+', 'OUT−'], pkg: d.boost ? 'modul MT3608' : 'modul LM2596' };
     case 'board': return { lay: 'board', p: 2.54, d: 1.0, pkg: 'kolíková lišta k ' + d.name };
@@ -592,7 +593,7 @@ function draw(c, sc, opt) {
     }
     // názvy vývodů jen u vybrané součástky / pod myší (nebo při velkém přiblížení u modulů a desek)
     for (const f of sc.fps) {
-      const show = (opt.sel && opt.sel.has(f.it.uid)) || f === opt.hoverFp || f.base.lay === 'board' || f.base.lay === 'module' || f.base.lay === 'relay' || f.base.out === 'term' || opt.pins;
+      const show = (opt.sel && opt.sel.has(f.it.uid)) || f === opt.hoverFp || f.base.lay === 'board' || f.base.lay === 'module' || f.base.lay === 'relay' || f.base.out === 'term' || !!f.base.lab && f.base.n > 4 || opt.pins;
       if (!show || f.abs.length < 2) continue;
       for (const q of f.abs) {
         const lab = q.lab || ''; if (!lab) continue; c.font = '700 0.95px -apple-system, Helvetica, Arial, sans-serif'; const tw = c.measureText(lab).width + 0.5;

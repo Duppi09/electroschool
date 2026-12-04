@@ -176,6 +176,7 @@ const K = {
   'el:motor': ['Stejnosměrný motorek – mění elektrickou energii na otáčení; směr závisí na polaritě.', 'Pohání modely, ventilátory a robotiku.', ['Pohon robota', 'Větráček', 'Řízení otáček tranzistorem a PWM']],
   'el:seg7': ['Sedmisegmentový displej – sedm LED ve tvaru osmičky zobrazí číslice.', 'Levně a čitelně zobrazí čísla.', ['Počítadlo', 'Hodiny', 'Ukazatel teploty']],
   'el:conv': ['Měnič napětí (DC/DC) – step-down napětí snižuje, step-up zvyšuje, s vysokou účinností.', 'Na rozdíl od stabilizátoru 7805 nemaří přebytek v teplo, takže se nehřeje a šetří baterii.', ['5 V pro Arduino z 24 V', '12 V z Li-Ion článku 3,7 V', 'Napájení LED pásku']],
+  'el:rf': ['Rádiový přijímač 433 MHz s modulací ASK (NiceRF SRX882S) – zachytí signál z vysílače (dálkového ovladače) a na výstupu DATA ho vydá jako logické 1 a 0.', 'Umožní ovládat zapojení na dálku bez drátů (desítky až stovky metrů). Je levný, má malou spotřebu (2,8 mA, ve spánku pod 2 µA) a připojí se přímo k Arduinu.', ['Bezdrátový zvonek', 'Dálkové ovládání brány nebo světla', 'Příjem dat z bezdrátového teploměru', 'Zabezpečovací čidla (dveřní kontakt, PIR)']],
   'el:prox': ['Indukční přibližovací čidlo – bezdotykově zjistí kov v blízkosti čela (PNP spíná +, NPN spíná −).', 'Nemá mechanické části, nevadí mu prach ani olej, proto se používá ve strojích místo koncových spínačů.', ['Hlídání polohy pístu', 'Počítání kovových dílů na pásu', 'Snímání otáček ozubeného kola']],
   'el:gate': ['Logické hradlo – zpracovává logické signály 0 a 1 podle své funkce (NOT, AND, OR, NAND, NOR, XOR).', 'Z hradel se skládá veškerá číslicová technika, od jednoduchých podmínek po procesory.', ['AND: stroj běží, jen když jsou zavřené oba kryty', 'OR: alarm z kteréhokoliv čidla', 'NOT: obrácení signálu tlačítka']],
   'el:board': ['Deska Arduino – mikrokontrolér, který vykonává váš program. Dvojklikem na desku upravíte program.', 'Místo pevného zapojení logiky stačí napsat program; snadno se mění a rozšiřuje.', ['Semafor', 'Měření teploty a ovládání ventilátoru', 'Automatické zalévání']],
@@ -197,6 +198,7 @@ function get(type) {
   const extra = [];
   if (d.code === 20139) extra.push('Relé HDO (svorky „relé“) sepne, když distributor vyšle signál nízkého tarifu; klepnutím na elektroměr v simulaci tarif přepnete.');
   if (d.code === 20281) extra.push('Výstup zvyšuje napětí nad vstupní – nastavte požadované výstupní napětí ve vlastnostech.');
+  if (d.code === 20284) extra.push('Piny: ANT (anténa – drát 17,3 cm = λ/4), GND, VCC 2,4–5,5 V, CS (1 = příjem, 0 = spánek), DATA (výstup), GND, ANT. Citlivost −107 dBm, rychlost do 9,6 kbit/s. Párový vysílač: STX882S. Bez signálu dává DATA šum, proto se data kódují (EV1527, knihovna RCSwitch / RadioHead). V simulaci klik na modul = vyslání signálu.');
   if (d.code === 20280) extra.push('Výstup je vždy nižší než vstup (minimálně o 1,5 V).');
   return { name: d.name, what: e[0], why: e[1], ex: e[2], more: extra, norm: d.norm || '' };
 }

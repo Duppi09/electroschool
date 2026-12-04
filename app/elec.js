@@ -7,7 +7,7 @@ const ES = root.ES;
 const INK = '#1d1d1f';
 const E = {};
 const C = { mod: 'Moduly a čidla', src: 'Zdroje a měření', pas: 'Pasivní součástky', semi: 'Polovodiče', sw: 'Spínače a relé', out: 'Výstupy', logic: 'Logická hradla (5 V)', ard: 'Arduino' };
-const NORM = { [C.mod]: 'měniče DC/DC (LM2596, MT3608), čidla 10–30 V DC dle ČSN EN 60947-5-2', [C.src]: 'značky ČSN EN 60617', [C.pas]: 'ČSN EN 60617-4', [C.semi]: 'ČSN EN 60617-5', [C.sw]: 'ČSN EN 60617-7', [C.out]: 'ČSN EN 60617-8', [C.logic]: 'ČSN EN 60617-12 (obdélníkové značky)', [C.ard]: 'Uno, Nano, Mega 2560 – program dvojklikem' };
+const NORM = { [C.mod]: 'měniče DC/DC (LM2596, MT3608), čidla 10–30 V DC dle ČSN EN 60947-5-2, rádiový přijímač 433 MHz', [C.src]: 'značky ČSN EN 60617', [C.pas]: 'ČSN EN 60617-4', [C.semi]: 'ČSN EN 60617-5', [C.sw]: 'ČSN EN 60617-7', [C.out]: 'ČSN EN 60617-8', [C.logic]: 'ČSN EN 60617-12 (obdélníkové značky)', [C.ard]: 'Uno, Nano, Mega 2560 – program dvojklikem' };
 
 // ------------------------------------------------------------ hodnoty s předponami SI
 const MULT = { p: 1e-12, n: 1e-9, u: 1e-6, 'µ': 1e-6, m: 1e-3, '': 1, k: 1e3, K: 1e3, M: 1e6, G: 1e9 };
@@ -211,6 +211,20 @@ const proxDraw = (c, it, d, S, T) => { const r = S.r, on = r && r.on;
 el(20282, C.mod, { name: 'Indukční přibližovací čidlo PNP NO (10–30 V DC)', pre: 'B', sub: 'prox', click: 'toggle', npn: false, terms: [[0, 0], [0, 24], [15, 12]], bbox: [-6, -3, 18, 27], draw: proxDraw });
 el(20283, C.mod, { name: 'Indukční přibližovací čidlo NPN NO (10–30 V DC)', pre: 'B', sub: 'prox', click: 'toggle', npn: true, terms: [[0, 0], [0, 24], [15, 12]], bbox: [-6, -3, 18, 27], draw: proxDraw });
 
+// --- rádiový přijímač 433 MHz ASK (NiceRF SRX882S): svorky VCC, GND, CS, DATA, ANT
+const rfDraw = (c, it, d, S, T) => { const r = S.r, on = r && r.on, data = r && r.data;
+  c.fillStyle = on ? '#e9f7ee' : '#fff'; c.fillRect(-3, 2, 24, 14); c.strokeRect(-3, 2, 24, 14);
+  for (const x of [0, 6, 12, 18]) line(c, x, 16, x, 18);
+  line(c, 18, 2, 18, 0); line(c, 18, 0, 18, -2); c.beginPath(); c.moveTo(15.5, -5); c.lineTo(18, -2); c.lineTo(20.5, -5); c.moveTo(18, -2); c.lineTo(18, -5.5); c.stroke();
+  if (S.sim && r && r.sig) { c.save(); c.strokeStyle = '#1c9c3c'; for (const k of [2.2, 3.6]) { c.beginPath(); c.arc(18, -5, k, -2.4, -0.7); c.stroke(); } c.restore(); }
+  txt(c, 'RX 433 MHz', 7.5, 5.2, 2.1); txt(c, 'SRX882S · ASK', 7.5, 8.2, 1.5, '#555');
+  c.fillStyle = data ? '#3cff6a' : '#245c32'; c.fillRect(-1.6, 9.6, 1.8, 1.3);
+  [['VCC', '#d92b2b'], ['GND', '#555'], ['CS', '#555'], ['DATA', '#0b4aa8']].forEach(([n, col], i) => txt(c, n, i * 6, 14.4, 1.5, col));
+  txt(c, 'ANT', 19.6, 0.4, 1.4, '#555', 'left');
+  T.push([-4, 6, name(it), 2.4, 'right']);
+  if (r) T.push([-4, 9, !r.pwr ? 'bez napájení' : !r.cs ? 'spánek (CS = 0)' : r.sig ? 'příjem signálu' : 'čeká na signál', 1.9, 'right', r.sig && r.on ? '#1c9c3c' : '#777']); };
+el(20284, C.mod, { name: 'Rádiový přijímač 433 MHz ASK (SRX882S)', pre: 'U', sub: 'rf', click: 'momentary', terms: [[0, 18], [6, 18], [12, 18], [18, 18], [18, -2]], bbox: [-6, -7, 23, 19], draw: rfDraw });
+
 // --- logická hradla (napájená implicitně 5 V)
 const GATES = [[20260, 'NOT (invertor)', 'not', '1', 1, true], [20261, 'AND (součin)', 'and', '&', 2, false], [20262, 'OR (součet)', 'or', '≥1', 2, false],
   [20263, 'NAND', 'nand', '&', 2, true], [20264, 'NOR', 'nor', '≥1', 2, true], [20265, 'XOR (nonekvivalence)', 'xor', '=1', 2, false]];
@@ -400,7 +414,7 @@ E.start = function (st) {
 };
 E.press = function (st, c, down, latch, part) {
   const S = st.elec; if (!S) return false; const u = c.it.uid, sub = c.d.sub;
-  if (sub === 'push' || sub === 'pushnc') { if (latch) { if (down) S.sw[u] = !S.sw[u]; } else S.sw[u] = down; return true; }
+  if (sub === 'push' || sub === 'pushnc' || sub === 'rf') { if (latch) { if (down) S.sw[u] = !S.sw[u]; } else S.sw[u] = down; return true; }
   if (!down) return ['toggle', 'spdt', 'reed', 'pot', 'ldr', 'ntc', 'fuse', 'phtr', 'prox'].includes(sub);
   if (sub === 'toggle' || sub === 'spdt' || sub === 'reed') { S.sw[u] = !S.sw[u]; return true; }
   if (sub === 'pot') { S.pos[u] = Math.min(1, Math.max(0, Math.round(((S.pos[u] || 0) + (part === 0 ? -0.1 : 0.1)) * 10) / 10)); return true; }
@@ -541,6 +555,12 @@ function solveAll(st, S, dt) {
             if (S.relay[u]) { if (d.npn) { stampG(nBK, nBU, 1); lk(nBK, nBU); } else { stampG(nBN, nBK, 1); lk(nBN, nBK); } }
             break;
           }
+          case 'rf': { // přijímač: odběr 2,8 mA (ve spánku ~0), DATA = push-pull výstup přes ~1 kΩ, CS má slabý stah k zemi
+            const nV = net(c, 0), nG = net(c, 1), nC = net(c, 2), nD = net(c, 3), st = S.relay[u] || 0;
+            stampG(nV, nG, st ? 0.0028 / 5 : 1e-7); lk(nV, nG); stampG(nC, nG, 1e-6); lk(nC, nG);
+            if (st) { stampG(nD, st === 2 ? nV : nG, 1e-3); lk(nD, st === 2 ? nV : nG); }
+            break;
+          }
           case 'nmos': {
             if (S.burnt[u]) break;
             const nD = net(c, 0), nG = net(c, 1), nS = net(c, 2), Vth = si(t[6], 2), K = 0.5, lam = 0.01;
@@ -607,6 +627,9 @@ function solveAll(st, S, dt) {
       } else if (d.sub === 'prox') {
         const vs = Vof(net(c, 0)) - Vof(net(c, 1)), ok = vs >= 10, on = ok && !!S.sw[u];
         if (on !== !!S.relay[u]) { S.relay[u] = on; changed = true; }
+      } else if (d.sub === 'rf') {
+        const vs = Vof(net(c, 0)) - Vof(net(c, 1)), cs = Vof(net(c, 2)) - Vof(net(c, 1)), on = vs >= 2.4 && vs <= 6 && cs > 0.6 * vs, st = on ? (S.sw[u] ? 2 : 1) : 0;
+        if (st !== (S.relay[u] || 0)) { S.relay[u] = st; changed = true; }
       } else if (d.sub === 'reg') {
         const r = S.reg[u], vi = Vof(net(c, 0)) - Vof(net(c, 1)), tv = Math.max(0, Math.min(5, vi - 2)), io = Math.max(0, 5 * (r.V - (Vof(net(c, 2)) - Vof(net(c, 1)))));
         if (Math.abs(tv - r.V) > 0.005 || Math.abs(io - r.I) > 1e-5) { r.V = tv; r.I = io; changed = true; }
@@ -693,6 +716,10 @@ E.step = function (st, dt) {
       case 'prox': { r.on = !!S.relay[u]; r.target = !!S.sw[u]; r.vs = Vn(c.tn[0]) - Vn(c.tn[1]); r.I = r.on ? (d.npn ? Vn(c.tn[2]) - Vn(c.tn[1]) : Vn(c.tn[0]) - Vn(c.tn[2])) : 0;
         if (r.on && Math.abs(r.I) > 0.2) live.push('Čidlo ' + nm + ': výstup přetížen (' + fmt(Math.abs(r.I), 'A') + ', max. 200 mA)');
         if (r.target && r.vs < 10) live.push('Čidlo ' + nm + ' nemá napájení 10–30 V DC (' + fmt(r.vs, 'V') + ')'); break; }
+      case 'rf': { const st = S.relay[u] || 0, vs = Vn(c.tn[0]) - Vn(c.tn[1]); r.vs = vs; r.pwr = vs >= 2.4; r.cs = (Vn(c.tn[2]) - Vn(c.tn[1])) > 0.6 * vs; r.on = st > 0; r.sig = !!S.sw[u]; r.data = st === 2; r.I = st ? 0.0028 * vs / 5 : 0;
+        if (vs > 5.5) live.push('Přijímač ' + nm + ': napájení ' + fmt(vs, 'V') + ' je nad 5,5 V – modul se zničí');
+        else if (r.sig && vs > 0.3 && vs < 2.4) live.push('Přijímač ' + nm + ': napájení ' + fmt(vs, 'V') + ' je pod 2,4 V');
+        else if (r.sig && r.pwr && !r.cs) live.push('Přijímač ' + nm + ' spí – pin CS připoj na VCC (log. 1)'); break; }
       case 'npn': case 'pnp': case 'nmos': {
         const p = d.sub === 'pnp' ? -1 : 1, nC = c.tn[d.sub === 'pnp' ? 2 : 0], nB = c.tn[1], nE = c.tn[d.sub === 'pnp' ? 0 : 2];
         if (d.sub === 'nmos') { r.Vgs = Vn(nB) - Vn(nE); r.Vds = Vn(nC) - Vn(nE); const vov = r.Vgs - si(t[6], 2); r.on = vov > 0; r.I = !r.on ? 0 : r.Vds < vov ? 0.5 * (vov * r.Vds - r.Vds * r.Vds / 2) : 0.25 * vov * vov; }
@@ -748,6 +775,7 @@ E.probe = function (sim, it) {
     case 'phtr': return nm + r.lvlName + ', I_C = ' + fmt(Math.abs(r.Ic || 0), 'A') + ' (klik = změna osvětlení)';
     case 'conv': return nm + (d.boost ? 'step-up' : 'step-down') + ': vstup ' + fmt(r.vin || 0, 'V') + ' / ' + fmt(r.ii || 0, 'A') + ' → výstup ' + fmt(r.V || 0, 'V') + ' / ' + fmt(r.io || 0, 'A') + (r.on ? '' : d.boost ? ' (vstup pod 2 V – neběží)' : ' (vstup pod 4,5 V – neběží)');
     case 'prox': return nm + (r.target ? 'kov v dosahu' : 'bez kovu') + ', ' + (r.on ? 'výstup sepnut' : 'výstup rozepnut') + ', napájení ' + fmt(r.vs || 0, 'V') + ' (klik = přiblížit / oddálit kov)';
+    case 'rf': return nm + (!r.pwr ? 'bez napájení (2,4–5,5 V)' : !r.cs ? 'spánek – CS není na log. 1' : r.sig ? 'přijímá signál, DATA = 1' : 'čeká na signál, DATA = 0') + ', napájení ' + fmt(r.vs || 0, 'V') + ' (klik = vyslat signál z ovladače, Shift = držet)';
     case 'relay': return nm + 'cívka ' + U + (r.on ? ' – přitaženo (COM–NO)' : ' – odpadlo (COM–NC)');
     case 'lamp': return nm + U + ', ' + I + ', ' + fmt(r.P || 0, 'W');
     case 'motor': return nm + U + ', ' + I + ', ' + Math.round(r.rpm || 0) + ' ot/min';
