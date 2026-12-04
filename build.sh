@@ -56,3 +56,5 @@ EOF
 
 codesign --force --deep -s - "$APP" 2>/dev/null
 echo "Hotovo: $APP"
+# instalace do /Applications (běžící aplikaci je potřeba po instalaci restartovat)
+if [ "${NO_INSTALL:-0}" != "1" ]; then rm -rf /Applications/ElectroSchool.app && ditto "$APP" /Applications/ElectroSchool.app && echo "Nainstalováno: /Applications/ElectroSchool.app"; fi
