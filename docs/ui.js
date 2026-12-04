@@ -776,6 +776,7 @@ window.addEventListener('keydown', e => {
   if ((k === '?' || k === 'f1' || (mod && k === '/')) && !e.altKey) { e.preventDefault(); showKeys(); return; }
   if (mod && '1234'.includes(k) && k.length === 1) { e.preventDefault(); setTab(['schema', 'real', 'pcb', 'calc'][+k - 1]); return; }
   if (mod && k === 'e') { e.preventDefault(); cmd('png'); return; }
+  if (mod && k === 'p') { e.preventDefault(); cmd('print'); return; }
   if (k === 'f5') { e.preventDefault(); if (mode !== 'pcb') cmd('sim'); return; }
   if (!mod && !e.altKey) {
     if (k === 'escape' && sim && mode !== 'pcb') { e.preventDefault(); simToggle(); return; }
@@ -940,6 +941,7 @@ async function cmd(c) {
   if (dlg.open) return;
   if (c === 'info') { setInfo(infoHidden); return; }
   if (c === 'keys') { showKeys(); return; }
+  if (c === 'print') { if (mode !== 'calc') printView(); return; }
   if (mode === 'pcb') { if (['copy', 'paste', 'selectall', 'sim', 'autoroute', 'reroute'].includes(c)) return; if (['delete', 'cut', 'rotate', 'fit', 'png', 'pexport', 'pplace', 'proute', 'pjump', 'pclear'].includes(c)) return pcmd(c); }
   else if (/^p(export|place|route|jump|clear)$/.test(c)) return;
   if (mode === 'calc' && !['new', 'open', 'save', 'saveas', 'sim', 'png'].includes(c)) return;
@@ -1577,12 +1579,17 @@ function pExport() {
   if (!sc.fps.length) { hint('Na desce nejsou žádné součástky – DPS se kreslí ze součástek kategorie Elektrotechnika.'); return; }
   const warn = (pbcache.rats.length ? '<p style="color:#d92b2b">⚠ Nevedené spoje: ' + pbcache.rats.length + ' – doplňte je, nebo použijte propojky.</p>' : '') + (pbcache.bad.length ? '<p style="color:#d92b2b">⚠ Příliš malé izolační mezery: ' + pbcache.bad.length + ' (červené kroužky).</p>' : '');
   ask('<h2>Export k leptání</h2>' + warn +
-    '<label>Výstup<select name="k"><option value="cu">Měď – motiv k leptání</option><option value="silk">Osazovací plán</option><option value="drill">Vrtací plán</option><option value="bom">Kusovník (text)</option></select></label>' +
+    '<label>Výstup<select name="k"><option value="cu">Měď – motiv k leptání</option><option value="silk">Osazovací plán</option><option value="drill">Vrtací plán</option><option value="all">Vše (měď, osazovací a vrtací plán, kusovník)</option><option value="bom">Kusovník (text)</option></select></label>' +
     '<label>Zrcadlit<input type="checkbox" name="m" style="width:auto"></label>' +
-    '<p>Soubor SVG je v měřítku 1 : 1 – tiskněte na 100 % (bez „přizpůsobit stránce“) a ověřte pravítkem rozměr desky ' + doc.pcb.W + ' × ' + doc.pcb.H + ' mm. Motiv je kreslený z pohledu ze strany součástek: pro nažehlení toneru i fotocestu s fólií položenou potiskem na desku tiskněte <b>bez zrcadlení</b>. Zrcadlení zapněte, jen když fólii pokládáte potiskem nahoru. Bílé tečky uprostřed plošek označují středy děr pro vrtání.</p>',
-    [['no', 'Zrušit'], ['ok', 'Uložit']]).then(r => {
-    if (r !== 'ok') return;
+    '<p><b>Tisknout…</b> vytiskne vybranou část přímo z aplikace (u „Vše“ každou na vlastní stránku). Soubor SVG i tisk jsou v měřítku 1 : 1 – v tiskovém dialogu nechte měřítko 100 % (bez „přizpůsobit stránce“) a ověřte pravítkem rozměr desky ' + doc.pcb.W + ' × ' + doc.pcb.H + ' mm. Motiv je kreslený z pohledu ze strany součástek: pro nažehlení toneru i fotocestu s fólií položenou potiskem na desku tiskněte <b>bez zrcadlení</b>. Zrcadlení zapněte, jen když fólii pokládáte potiskem nahoru. Bílé tečky uprostřed plošek označují středy děr pro vrtání.</p>',
+    [['no', 'Zrušit'], ['print', 'Tisknout…'], ['ok', 'Uložit']]).then(r => {
+    if (r !== 'ok' && r !== 'print') return;
     const v = Object.fromEntries(new FormData(form)), base = fileName.replace(/\.cad$/i, '');
+    if (r === 'print' || v.k === 'all') {
+      const pages = v.k === 'all' ? ['cu', 'silk', 'drill', 'bom'] : [v.k], html = pcbPrintHTML(pages, !!v.m, base);
+      if (r === 'print') { printHTML(html, base + ' – DPS'); return; }
+      return saveOut(base + ' - DPS k tisku.html', encodeText(html), 'text/html', 'Stránka HTML', '.html');
+    }
     if (v.k === 'bom') {
       const t = 'Kusovník – ' + base + '\nDeska ' + doc.pcb.W + ' × ' + doc.pcb.H + ' mm, jednostranná\n\n' + P.bom(doc).map(b => b.refs.length + '×  ' + b.name + (b.val ? ' ' + b.val : '') + '  (' + b.pkg + ')  ' + b.refs.join(', ')).join('\n') + '\n';
       return saveOut(base + ' - kusovnik.txt', encodeText(t), 'text/plain', 'Text', '.txt');
@@ -1590,6 +1597,33 @@ function pExport() {
     const s = P.svg(doc, v.k, !!v.m), nm = base + ' - DPS ' + { cu: 'med' + (v.m ? ' zrcadlene' : ''), silk: 'osazovaci plan', drill: 'vrtani' }[v.k] + '.svg';
     saveOut(nm, encodeText(s), 'image/svg+xml', 'Obrázek SVG', '.svg');
   });
+}
+// tisk přímo z aplikace (bez dalšího programu): DPS v měřítku 1 : 1, každá část na vlastní stránce
+function bomHTML(base) {
+  return '<h1>Kusovník – ' + esc(base) + '</h1><p>Deska ' + doc.pcb.W + ' × ' + doc.pcb.H + ' mm, jednostranná</p><table><tr><th>Ks</th><th>Součástka</th><th>Hodnota</th><th>Pouzdro</th><th>Označení</th></tr>' +
+    P.bom(doc).map(b => '<tr><td>' + b.refs.length + '</td><td>' + esc(b.name) + '</td><td>' + esc(b.val) + '</td><td>' + esc(b.pkg) + '</td><td>' + esc(b.refs.join(', ')) + '</td></tr>').join('') + '</table>';
+}
+function pcbPrintHTML(pages, mirror, base) {
+  const body = pages.map(k => '<section>' + (k === 'bom' ? bomHTML(base) : P.svg(doc, k, mirror && k === 'cu').replace(/^<\?xml[^>]*>\s*/, '')) + '</section>').join('');
+  return '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(base) + ' – DPS</title><style>@page { margin: 10mm; } html, body { margin: 0; background: #fff; color: #000; font: 11pt -apple-system, Helvetica, Arial, sans-serif; }' +
+    ' section { page-break-after: always; break-after: page; } section:last-child { page-break-after: auto; break-after: auto; } svg { display: block; }' +
+    ' table { border-collapse: collapse; width: 100%; } th, td { border: 1px solid #999; padding: 3px 6px; text-align: left; font-size: 10pt; } h1 { font-size: 15pt; margin: 0 0 4px; }</style></head><body>' + body + '</body></html>';
+}
+function printHTML(html, title) {
+  if (native) { native.postMessage({ cmd: 'print', html, name: title || 'ElectroSchool' }); return; }
+  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  f.onload = () => { setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { hint('Tisk se nepodařilo spustit: ' + e.message); } setTimeout(() => f.remove(), 60000); }, 150); };
+  f.srcdoc = html; document.body.append(f);
+}
+// tisk schématu nebo reality (obrázek přes celou šířku stránky)
+function printView() {
+  if (mode === 'pcb') { pExport(); return; }
+  let c;
+  if (mode === 'real') { const sc = rScene(); if (!sc.devs.length) return; let b = null; for (const g of sc.devs) { const q = [g.x, g.y, g.x + g.w, g.y + g.h]; b = b ? [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[2]), Math.max(b[3], q[3])] : q; }
+    const m = 25, k = 5; c = document.createElement('canvas'); c.width = (b[2] - b[0] + 2 * m) * k; c.height = (b[3] - b[1] + 2 * m) * k; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.scale(k, k); x.translate(m - b[0], m - b[1]); R.drawScene(x, doc, sc, { sim }); }
+  else { const b = bounds(doc.items); if (!b) return; const m = 9, sc = 8; c = document.createElement('canvas'); c.width = (b[2] - b[0] + 2 * m) * sc; c.height = (b[3] - b[1] + 2 * m) * sc; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.scale(sc, sc); x.translate(m - b[0], m - b[1]); drawScene(x, { sim }); }
+  const land = c.width > c.height, base = fileName.replace(/\.cad$/i, '');
+  printHTML('<!doctype html><html><head><meta charset="utf-8"><title>' + esc(base) + '</title><style>@page { size: A4 ' + (land ? 'landscape' : 'portrait') + '; margin: 10mm; } html, body { margin: 0; } h1 { font: 600 12pt -apple-system, Helvetica, Arial, sans-serif; margin: 0 0 4mm; } img { width: 100%; max-height: ' + (land ? 170 : 255) + 'mm; object-fit: contain; display: block; }</style></head><body><h1>' + esc(base) + (mode === 'real' ? ' – realita' : '') + '</h1><img src="' + c.toDataURL('image/png') + '"></body></html>', base);
 }
 function saveOut(name, u8, mime, desc, ext) { if (native) native.postMessage({ cmd: 'export', name, data: b64(u8) }); else webSave(name, u8, mime, [{ description: desc, accept: { [mime]: [ext] } }]); }
 function buildPcbBar() {
@@ -1641,7 +1675,7 @@ function pCustomSize() {
 
 // ------------------------------------------------------------ přehled klávesových zkratek (? / F1 / ⌘/)
 const KEYS = [
-  ['Všude', [['?  ·  F1  ·  ⌘/', 'tento přehled zkratek'], ['⌘1 / ⌘2 / ⌘3 / ⌘4', 'Schéma / Realita / DPS / Kalkulačky'], ['⌘N · ⌘O · ⌘S · ⇧⌘S', 'nový · otevřít · uložit · uložit jako'], ['⌘Z · ⇧⌘Z (⌘Y)', 'zpět · znovu'], ['⌘E', 'export obrázku PNG'],
+  ['Všude', [['?  ·  F1  ·  ⌘/', 'tento přehled zkratek'], ['⌘1 / ⌘2 / ⌘3 / ⌘4', 'Schéma / Realita / DPS / Kalkulačky'], ['⌘N · ⌘O · ⌘S · ⇧⌘S', 'nový · otevřít · uložit · uložit jako'], ['⌘Z · ⇧⌘Z (⌘Y)', 'zpět · znovu'], ['⌘E', 'export obrázku PNG'], ['⌘P', 'tisk (schéma, realita; v DPS motiv k leptání 1 : 1)'],
     ['⌘R  ·  F5', 'spustit / zastavit simulaci'], ['Esc', 'zrušit akci, zpět na výběr (v simulaci ji zastaví)'], ['F  ·  ⌘0', 'zobrazit vše'], ['+ / −  (⌘+ / ⌘−)', 'přiblížit / oddálit'], ['mezerník + tažení', 'posun pohledu'],
     ['/', 'hledat v paletě'], ['Q', 'přepnout poslední součástku / vodič ⇄ kurzor'], ['I', 'zapnout / vypnout informace o součástce']]],
   ['Schéma', [['V', 'výběr'], ['W · N · E', 'vodič fázový / nulový (N) / ochranný (PE)'], ['A', 'automatické vodiče zap / vyp'], ['P', 'přetrasovat všechny vodiče'], ['T', 'text'], ['R', 'otočit výběr (při vkládání otočí vkládanou součástku)'],

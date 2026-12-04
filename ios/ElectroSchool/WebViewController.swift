@@ -8,6 +8,8 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     private var ready = false
     private var pending: URL?
     private var known: [String: URL] = [:]      // cesta -> URL z výběru souborů (oprávnění)
+    private var printWeb: WKWebView?            // neviditelná stránka pro tisk
+    private var printName = "ElectroSchool"
     private var savingAs: String?               // jméno souboru při „Uložit jako“
     private let loading = UIStackView()          // „Načítám…“, než se webová část spustí
     static let cadType = UTType(filenameExtension: "cad") ?? .data
@@ -115,6 +117,13 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
             p.delegate = self
             savingAs = tmp.lastPathComponent
             present(p, animated: true)
+        case "print":
+            guard let html = m["html"] as? String else { return }
+            printWeb?.removeFromSuperview()
+            let pw = WKWebView(frame: CGRect(x: -3000, y: 0, width: 900, height: 1200))
+            pw.navigationDelegate = self; pw.isHidden = false; pw.alpha = 0.01
+            view.addSubview(pw); printWeb = pw; printName = (m["name"] as? String) ?? "ElectroSchool"
+            pw.loadHTMLString(html, baseURL: nil)
         case "export":
             guard let b64 = m["data"] as? String, let data = Data(base64Encoded: b64),
                   let tmp = tempFile((m["name"] as? String) ?? "schema.png", data) else { return }
@@ -170,7 +179,19 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         present(a, animated: true)
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { print("[web] WebContent proces skončil, načítám znovu"); webView.reload() }
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { print("[web] stránka načtena: \(webView.url?.lastPathComponent ?? "")") }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if webView === printWeb { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.runPrint(webView) }; return }
+        print("[web] stránka načtena: \(webView.url?.lastPathComponent ?? "")")
+    }
+    // tisk (DPS v měřítku 1 : 1, schéma, realita) přes systémový tiskový dialog
+    private func runPrint(_ pw: WKWebView) {
+        let info = UIPrintInfo(dictionary: nil); info.outputType = .general; info.jobName = printName
+        let pc = UIPrintInteractionController.shared
+        pc.printInfo = info; pc.printFormatter = pw.viewPrintFormatter()
+        let done: UIPrintInteractionController.CompletionHandler = { [weak self] _, _, _ in self?.printWeb?.removeFromSuperview(); self?.printWeb = nil }
+        if UIDevice.current.userInterfaceIdiom == .pad { pc.present(from: CGRect(x: view.bounds.midX, y: view.safeAreaInsets.top + 40, width: 1, height: 1), in: view, animated: true, completionHandler: done) }
+        else { pc.present(animated: true, completionHandler: done) }
+    }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { print("[web] chyba načtení: \(error)") }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { print("[web] chyba načtení: \(error)") }
 

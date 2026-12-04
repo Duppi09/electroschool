@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     var pending: URL?
     var dirty = false
     var closing = false
+    var printWeb: WKWebView?
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
@@ -66,6 +67,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             let p = NSOpenPanel()
             p.allowedFileTypes = ["cad", "CAD"]; p.allowsMultipleSelection = false
             p.beginSheetModal(for: window) { r in if r == .OK, let u = p.url { self.open(url: u) } }
+        case "print":
+            guard let html = m["html"] as? String else { return }
+            printWeb?.removeFromSuperview()
+            let pw = WKWebView(frame: NSRect(x: -3000, y: 0, width: 900, height: 1200))
+            pw.navigationDelegate = self
+            web.addSubview(pw); printWeb = pw
+            pw.loadHTMLString(html, baseURL: nil)
         case "save", "export":
             guard let b64 = m["data"] as? String, let data = Data(base64Encoded: b64) else { return }
             let isCad = cmd == "save"
@@ -137,8 +145,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     }
 
     // odkazy ven neotvírat uvnitř aplikace
+    // tisk z neviditelného WKWebView (DPS v měřítku 1 : 1, schéma, realita)
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === printWeb else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            let info = (NSPrintInfo.shared.copy() as? NSPrintInfo) ?? NSPrintInfo()
+            info.topMargin = 20; info.bottomMargin = 20; info.leftMargin = 20; info.rightMargin = 20
+            info.horizontalPagination = .automatic; info.verticalPagination = .automatic
+            info.isHorizontallyCentered = false; info.isVerticallyCentered = false
+            info.scalingFactor = 1.0
+            let op = webView.printOperation(with: info)
+            op.showsPrintPanel = true; op.showsProgressPanel = true
+            op.view?.frame = webView.bounds
+            op.runModal(for: self.window, delegate: self, didRun: #selector(self.printDone(_:success:contextInfo:)), contextInfo: nil)
+        }
+    }
+    @objc func printDone(_ op: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?) { printWeb?.removeFromSuperview(); printWeb = nil }
+
     func webView(_ webView: WKWebView, decidePolicyFor nav: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        decisionHandler(nav.request.url?.isFileURL == true ? .allow : .cancel)
+        decisionHandler(nav.request.url?.isFileURL == true || webView === printWeb ? .allow : .cancel)
     }
 
     // ---------------------------------------------------------- menu
@@ -181,7 +206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         sub("Soubor", [
             item("Nový", "new", "n"), item("Otevřít…", "open", "o"), .separator(),
             item("Uložit", "save", "s"), item("Uložit jako…", "saveas", "s", shift: true), .separator(),
-            item("Exportovat jako PNG…", "png", "e"), .separator(),
+            item("Exportovat jako PNG…", "png", "e"), item("Tisk…", "print", "p"), .separator(),
             NSMenuItem(title: "Zavřít okno", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"),
         ])
         sub("Úpravy", [

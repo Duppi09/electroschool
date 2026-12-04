@@ -50,7 +50,10 @@ Ze schématu z kategorie Elektrotechnika vznikne **jednovrstvá deska plošných
   - Postup: A* v rastru 1,27 mm. Spoje se nesmí křížit a dodržují izolační mezeru 0,4 mm. Když spoj nejde vést, router vytrhne překážející spoje a vede je znovu (rip-up and reroute).
   - Co zbude, ukazují žluté čáry. Doplníte to tlačítkem „Propojky“ (drátové propojky ze strany součástek), nebo ručním spojem (T) či propojkou (J).
   - Kontrola mezer označí problémy červenými kroužky.
-- **Export k leptání:** SVG v měřítku 1 : 1. Tiskněte na 100 %.
+- **Tisk přímo z aplikace:** tlačítko „Tisknout…“ v exportu nebo ⌘P vytiskne motiv mědi, osazovací plán, vrtací plán nebo všechno, každé na vlastní stránku, v měřítku 1 : 1 a bez dalšího programu.
+  - Na Macu a iPadu se otevře systémový tiskový dialog, ve webu tiskový dialog prohlížeče.
+  - ⌘P (tlačítko Tisk) ve Schématu a v Realitě vytiskne zapojení na stránku A4.
+- **Export k leptání:** SVG v měřítku 1 : 1, nebo jedna stránka HTML se vším k tisku. Tiskněte na 100 %.
   - Motiv mědi: bílé tečky ve ploškách označují středy děr pro vrtání. Pro nažehlení toneru i pro fotocestu tiskněte bez zrcadlení.
   - Dále osazovací plán, vrtací plán se seznamem vrtáků a kusovník.
 - **Vzhled:**
