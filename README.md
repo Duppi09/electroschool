@@ -114,6 +114,12 @@ Vodič ve schématu propojí vždy jen svorky na svých koncích. Když vede př
 
 Výběr rámečkem vybere každý prvek, kterého se rámeček dotkne, i jen malou částí.
 
+### Označený vodič a popisky pinů
+- Označený vodič má oranžový lem a zůstane ve své barvě, takže je označení vidět i u modrého vodiče. Totéž platí v Realitě.
+- Oranžově se zvýrazní i vše, co je s označeným vodičem spojené.
+- Desky Arduino mají piny popsané celými názvy (D2, D3~, A0, GND, 5V), svisle podél pinu.
+- Barvy popisků: napájení je červené, analogové vstupy žluté, GND šedé.
+
 ### Výběr a mazání celého vodiče
 
 Klik (klepnutí) na vodič označí celý vodič, tedy všechny jeho úseky od svorky nebo odbočky po další svorku nebo odbočku. Klávesa ⌫ ho smaže celý. Druhý klik na už označený vodič vybere jen tento úsek (třeba pro posun) a další klik zase celý vodič. Rámeček i výběr se Shiftem berou vodiče také celé.

@@ -201,12 +201,12 @@ function render() {
       if (w && ES.WIRE.has(w.type) && w.type !== 10106) {
         if (ncache.ver !== ver) ncache = { ver, nets: ES.buildNets(doc) };
         const nets = ncache.nets, id = nets.ofKey.get(w.n[8] + ',' + w.n[9]);
-        ctx.save(); ctx.globalAlpha = 0.35; ctx.strokeStyle = '#0a66e8'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+        ctx.save(); ctx.globalAlpha = 0.3; ctx.strokeStyle = '#ff9100'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
         for (const i of doc.items) if (ES.WIRE.has(i.type) && nets.ofKey.get(i.n[8] + ',' + i.n[9]) === id) { ctx.beginPath(); ctx.moveTo(i.n[8], i.n[9]); ctx.lineTo(i.n[10], i.n[11]); ctx.stroke(); }
         ctx.globalAlpha = 0.9; ctx.lineWidth = 0.45; let k = 0;
         for (const i of doc.items) if (!ES.WIRE.has(i.type) && i.type !== ES.NODE) for (const [x, y] of ES.termsOf(i)) if (nets.ofKey.get(x + ',' + y) === id) { ctx.beginPath(); ctx.arc(x, y, 1.6, 0, 7); ctx.stroke(); k++; }
         ctx.restore();
-        if (selNetHint !== w.uid) { selNetHint = w.uid; hint('Vybraný vodič: modře je zvýrazněno vše, co je s ním spojené (' + k + ' svorek). Tak snadno najdete špatné propojení.'); }
+        if (selNetHint !== w.uid) { selNetHint = w.uid; hint('Vybraný vodič: oranžově je zvýrazněno vše, co je s ním spojené (' + k + ' svorek). Tak snadno najdete špatné propojení.'); }
       }
     } else selNetHint = null;
     if (pcache.pts.length) { ctx.strokeStyle = '#d92b2b'; ctx.lineWidth = 0.45; for (const [x, y] of pcache.pts) { ctx.beginPath(); ctx.arc(x, y, 1.5, 0, 7); ctx.stroke(); } }

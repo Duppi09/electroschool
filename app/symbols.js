@@ -360,7 +360,8 @@ function drawItem(c, it, opt) {
       if (it.type === 4010 && p && !ES.shorted(p) && !(p & ~(8 | 16 | 64 | ES.TZ))) col = POT_COLOR[16]; // ochranný vodič zůstává zelený
       if (!p && net !== undefined) { const v = ES.netVoltage(sim, net); if (v && Math.hypot(v[0], v[1]) > 20) { col = viaColor(v); w = 0.45; } }
       if (!p && sim.elec && ES.Elec) { const e = ES.Elec.wireStyle(sim, net); if (e) { col = e[0]; w = e[1]; } } }
-    if (opt.selected) col = '#0a66e8';
+    // označený vodič: výrazný oranžový lem pod vodičem – vodič si nechá svou barvu (i modrou), takže označení je vždy vidět
+    if (opt.selected) { c.save(); c.strokeStyle = 'rgba(255,145,0,.75)'; c.lineWidth = Math.max(1.5, w + 1.1); line(c, n[8], n[9], n[10], n[11]); c.restore(); w = Math.max(w, 0.5); }
     c.strokeStyle = col; c.lineWidth = w;
     if (it.type === 4010 && !sim) { c.save(); c.setLineDash([2.2, 0.8, 0.5, 0.8]); line(c, n[8], n[9], n[10], n[11]); c.restore(); } else line(c, n[8], n[9], n[10], n[11]);
     return;

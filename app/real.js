@@ -310,7 +310,7 @@ function routes(doc, sc) {
 function strokePath(c, pts) { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]); c.stroke(); }
 function drawWire(c, pts, col, sel, live) {
   c.lineCap = 'round'; c.lineJoin = 'round';
-  if (sel) { c.strokeStyle = 'rgba(10,102,232,.6)'; c.lineWidth = 4; strokePath(c, pts); }
+  if (sel) { c.strokeStyle = 'rgba(255,128,0,.85)'; c.lineWidth = 4.6; strokePath(c, pts); }
   if (live) { c.strokeStyle = 'rgba(255,214,64,.55)'; c.lineWidth = 3.4; strokePath(c, pts); }
   c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 2.1; strokePath(c, pts);
   c.lineWidth = 1.55;

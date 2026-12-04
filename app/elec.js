@@ -245,25 +245,32 @@ E.BOARDS = BOARDS;
 // číslo pinu (jak ho zná program) -> název svorky
 function pinName(B, p) { if (p >= B.A0 && p < B.A0 + B.nA) return 'A' + (p - B.A0); return 'D' + p; }
 function drawBoard(c, it, d, S, T, sim) {
-  const B = BOARDS[d.board], r = S.r;
+  const B = BOARDS[d.board], r = S.r, small = B.h < 25;
   c.fillStyle = B.color; c.fillRect(B.x0, 2, B.w - B.x0 - 2, B.h - 4); c.strokeRect(B.x0, 2, B.w - B.x0 - 2, B.h - 4);
   if (B.usb) { c.fillStyle = '#c9ccd1'; c.fillRect(B.x0 - 3, 6, 6, 6); c.strokeRect(B.x0 - 3, 6, 6, 6); }
-  c.fillStyle = '#333'; c.fillRect(B.x0 + 8, B.h / 2 - 3, 10, 6); txt(c, 'ATmega', B.x0 + 13, B.h / 2, 1.5, '#ddd');
-  txt(c, d.name.replace('Arduino ', 'ARDUINO '), (B.x0 + B.w) / 2 + 6, B.h / 2 - 5, 2.6, '#fff');
-  if (name(it)) txt(c, name(it), (B.x0 + B.w) / 2 + 6, B.h / 2 + 5.5, 2.2, '#cfe');
+  const title = (name(it) ? name(it) + ' · ' : '') + d.name.replace('Arduino ', 'ARDUINO ');
+  if (small) txt(c, title, (B.x0 + B.w) / 2 + 3, B.h / 2, 2, '#fff');
+  else {
+    c.fillStyle = '#333'; c.fillRect(B.x0 + 8, B.h / 2 - 3, 10, 6); txt(c, 'ATmega', B.x0 + 13, B.h / 2, 1.5, '#ddd');
+    txt(c, d.name.replace('Arduino ', 'ARDUINO '), (B.x0 + B.w) / 2 + 6, B.h / 2 - 5, 2.6, '#fff');
+    if (name(it)) txt(c, name(it), (B.x0 + B.w) / 2 + 6, B.h / 2 + 5.5, 2.2, '#cfe');
+  }
+  // popisky pinů: svisle podél pinu, celé názvy (D2, D3~, A0, GND, 5V)
+  const F = '700 1.5px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif';
   for (const p of B.pins) {
-    const pw = /^D(\d+)$/.test(p.n) && B.pwm.includes(+p.n.slice(1)), lab = p.n.replace(/^D/, '') + (pw ? '~' : '');
-    const st = r && r.pins && r.pins[p.n];
+    const pw = /^D(\d+)$/.test(p.n) && B.pwm.includes(+p.n.slice(1)), lab = p.n + (pw ? '~' : '');
+    const st = r && r.pins && r.pins[p.n], col = /GND/.test(p.n) ? '#d6d6d6' : /5V|3V3|VIN/.test(p.n) ? '#ffb3a8' : /^A/.test(p.n) ? '#ffe28a' : '#fff';
     c.save(); c.strokeStyle = st === undefined ? INK : st.out ? (st.v > 0.5 ? '#d92b2b' : '#2b5fd9') : INK;
-    if (p.side === 't') { line(c, p.x, 0, p.x, 2); c.fillStyle = '#111'; c.fillRect(p.x - 1, 2, 2, 1.4); txt(c, lab, p.x, 4.6, p.n.length > 3 ? 1.05 : 1.35, '#fff'); }
-    else if (p.side === 'b') { line(c, p.x, B.h - 2, p.x, B.h); c.fillStyle = '#111'; c.fillRect(p.x - 1, B.h - 3.4, 2, 1.4); txt(c, lab, p.x, B.h - 4.6, p.n.length > 2 ? 1.05 : 1.35, '#fff'); }
-    else { line(c, B.w - 2, p.y, B.w, p.y); c.fillStyle = '#111'; c.fillRect(B.w - 3.4, p.y - 1, 1.4, 2); txt(c, lab, B.w - 4, p.y, 1.3, '#fff', 'right'); }
+    c.font = F; c.fillStyle = col; c.textBaseline = 'middle';
+    if (p.side === 't') { line(c, p.x, 0, p.x, 2); c.fillStyle = '#111'; c.fillRect(p.x - 1, 2, 2, 1.4); c.fillStyle = col; c.translate(p.x, 3.8); c.rotate(-Math.PI / 2); c.textAlign = 'right'; c.fillText(lab, 0, 0.05); }
+    else if (p.side === 'b') { line(c, p.x, B.h - 2, p.x, B.h); c.fillStyle = '#111'; c.fillRect(p.x - 1, B.h - 3.4, 2, 1.4); c.fillStyle = col; c.translate(p.x, B.h - 3.8); c.rotate(-Math.PI / 2); c.textAlign = 'left'; c.fillText(lab, 0, 0.05); }
+    else { line(c, B.w - 2, p.y, B.w, p.y); c.fillStyle = '#111'; c.fillRect(B.w - 3.4, p.y - 1, 1.4, 2); c.fillStyle = col; c.textAlign = 'right'; c.fillText(lab, B.w - 4, p.y); }
     c.restore();
   }
   // LED „L“ na pinu 13 a „ON“
-  const lx = B.x0 + 6, l13 = r && r.pins && r.pins.D13 && r.pins.D13.out && r.pins.D13.v > 0.5;
-  c.fillStyle = l13 ? '#ffb02e' : '#7a5a20'; c.fillRect(lx, 4, 2, 1.4); txt(c, 'L', lx + 3, 4.7, 1.4, '#fff', 'left');
-  c.fillStyle = sim ? '#3cff6a' : '#245c32'; c.fillRect(lx, B.h - 6, 2, 1.4); txt(c, 'ON', lx + 3, B.h - 5.3, 1.4, '#fff', 'left');
+  const lx = small ? B.x0 + 4 : B.x0 + 6, ly = small ? B.h / 2 - 2.2 : 4, oy = small ? B.h / 2 + 0.8 : B.h - 6, l13 = r && r.pins && r.pins.D13 && r.pins.D13.out && r.pins.D13.v > 0.5;
+  c.fillStyle = l13 ? '#ffb02e' : '#7a5a20'; c.fillRect(lx, ly, 2, 1.4); txt(c, 'L', lx + 2.6, ly + 0.7, 1.3, '#fff', 'left');
+  c.fillStyle = sim ? '#3cff6a' : '#245c32'; c.fillRect(lx, oy, 2, 1.4); txt(c, 'ON', lx + 2.6, oy + 0.7, 1.3, '#fff', 'left');
   if (r && (r.serial.length || r.err)) {
     const lines = r.err ? ['⚠ ' + r.err] : r.serial.slice(-5), y0 = B.h + 3, w = B.w - B.x0;
     c.fillStyle = 'rgba(20,20,24,.92)'; c.fillRect(B.x0, y0, w, 3 + lines.length * 2.6); c.fillStyle = r.err ? '#ff8a80' : '#9cff9c';
