@@ -223,7 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
         themeItems = [item("Motiv podle systému", "theme-auto"), item("Světlý motiv", "theme-light"), item("Tmavý motiv", "theme-dark")]
         sub("Zobrazení", [item("Přiblížit", "zoomin", "+"), item("Oddálit", "zoomout", "-"), item("Zobrazit vše", "fit", "0"), .separator()] + themeItems)
         sub("Simulace", [item("Spustit / zastavit simulaci", "sim", "r")])
-        sub("Nástroje", [tab("Schéma", "schema", "1"), tab("Realita", "real", "2"), tab("DPS (plošný spoj)", "pcb", "3"), tab("Kalkulačky", "calc", "4")])
+        sub("Nástroje", [tab("Schéma", "schema", "1"), tab("Realita", "real", "2"), tab("DPS (plošný spoj)", "pcb", "3"), tab("Rozvaděč (jednopólové schéma)", "dist", "4"), tab("Kalkulačky", "calc", "5")])
         sub("Nápověda", [item("Klávesové zkratky", "keys", "/")])
         sub("Okno", [
             NSMenuItem(title: "Minimalizovat", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"),

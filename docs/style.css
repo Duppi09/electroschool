@@ -178,3 +178,38 @@ dialog:has(.keys) { max-width: 560px; }
 kbd { font: 600 11.5px -apple-system, BlinkMacSystemFont, Menlo, monospace; background: var(--bg); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; }
 /* přepínač motivu */
 #themebtn { min-width: 32px; font-size: 15px; }
+/* rozvaděč – jednopólové schéma */
+#dpanel, .grp.ds { display: none; }
+body.dist #dpanel { display: block; }
+body.dist .grp.ds { display: flex; }
+body.dist #palette, body.dist #rpalette, body.dist #tbs, body.dist #tbr, body.dist .grp.sc, body.dist .grp.rl, body.dist #simbtn, body.dist #flowbtn, body.dist button[data-cmd="rotate"] { display: none; }
+body.calc .grp.ds { display: none; }
+#dpanel { width: 268px; }
+#dpanel .dtitle { font-size: 12px; }
+.dgrp { display: flex; justify-content: space-between; gap: 6px; margin: 10px 0 3px; padding: 4px 6px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: .02em; color: var(--muted); cursor: pointer; background: var(--bg); }
+.drow { display: grid; grid-template-columns: 20px 1fr; gap: 1px 6px; padding: 5px 6px; border-radius: 7px; cursor: pointer; border: 1px solid transparent; line-height: 1.3; }
+.drow:hover, .dgrp:hover { background: var(--hover); }
+.drow.sel, .dgrp.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.drow .dno { font-weight: 700; color: var(--muted); grid-row: span 2; text-align: right; font-variant-numeric: tabular-nums; }
+.drow small { grid-column: 2; color: var(--muted); font-size: 11px; }
+.drow.err .dno { color: var(--err); } .drow.warn .dno { color: var(--warn); }
+.drow.dsupr { margin-top: 2px; }
+.dbtns { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 2px; }
+.dsum { margin-top: 10px; border-top: 1px solid var(--line); padding: 8px 2px 0; font-size: 12px; line-height: 1.4; }
+.dsum h4 { margin: 8px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.dsum p { margin: 0 0 6px; }
+.dbar { display: grid; grid-template-columns: 22px 1fr 56px; align-items: center; gap: 6px; margin: 3px 0; font-variant-numeric: tabular-nums; }
+.dbar i { display: block; height: 8px; border-radius: 4px; background: var(--accent); min-width: 2px; }
+.dbar span:last-child { text-align: right; }
+.diss { list-style: none; padding: 0; margin: 4px 0 0; user-select: text; -webkit-user-select: text; }
+.diss li { padding: 5px 2px; border-top: 1px solid var(--line); line-height: 1.35; font-size: 11.5px; }
+.diss li[data-id] { cursor: pointer; }
+.diss li small { display: block; color: var(--muted); font-size: 10.5px; margin-top: 1px; }
+.diss li.err::before { content: "✖ "; color: var(--err); font-weight: 700; }
+.diss li.warn::before { content: "⚠ "; color: var(--warn); }
+.diss.dlg { max-height: 56vh; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+.dok { color: #2e9e3e; font-weight: 600; }
+.dnote { color: var(--muted); font-size: 10.5px; margin-top: 10px !important; }
+dialog .dlgiss { color: var(--text); font-size: 12px; background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+dialog .dlgiss i { color: var(--muted); font-style: normal; }
+dialog:has(.dlgiss), dialog:has(.diss.dlg) { max-width: 560px; }

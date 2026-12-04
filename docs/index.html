@@ -18,6 +18,7 @@
     <button class="tab active" data-tab="schema" role="tab">Schéma</button>
     <button class="tab" data-tab="real" role="tab">Realita</button>
     <button class="tab" data-tab="pcb" role="tab" title="Plošný spoj k vyleptání – jednovrstvá deska ze schématu elektrotechniky">DPS</button>
+    <button class="tab" data-tab="dist" role="tab" title="Rozvaděč – jednopólové schéma, jištění, kabely a kontrola podle norem">Rozvaděč</button>
     <button class="tab" data-tab="calc" role="tab">Kalkulačky</button>
   </div>
   <div class="grp tl" id="tbs" title="Nástroje"></div>
@@ -71,6 +72,17 @@
     <button data-cmd="pclear" title="Smazat všechny spoje">Smazat spoje</button>
     <button data-cmd="pexport" title="Uložit motiv mědi, osazovací a vrtací plán (SVG 1:1) a kusovník (X)">Export k leptání…</button>
   </div>
+  <div class="grp ds">
+    <button data-cmd="dtpl" title="Vytvořit rozvaděč ze šablony (byt, rodinný dům, dílna, chata)">Šablona…</button>
+    <button data-cmd="dsup" title="Přívod, hlavní jistič, elektroměr, hlavní vypínač, přepěťová ochrana, soudobost">Přívod…</button>
+    <button data-cmd="dgrp" title="Přidat skupinu s proudovým chráničem">+ Chránič</button>
+    <button data-cmd="dadd" class="primary2" title="Přidat obvod (O)">+ Obvod</button>
+  </div>
+  <div class="grp ds">
+    <button data-cmd="dauto" title="Navrhnout jističe a průřezy kabelů podle zátěže, délky a uložení">Navrhnout jištění</button>
+    <button data-cmd="dbal" title="Rozdělit jednofázové obvody rovnoměrně na fáze L1, L2, L3">Vyvážit fáze</button>
+    <button data-cmd="dchk" title="Kontrola podle norem ČSN 33 2000">Kontrola</button>
+  </div>
   <div class="grp right ed">
     <span id="simmsg"></span>
     <button id="flowbtn" data-cmd="flow" class="flowbtn" title="Animace proudu ve vodičích – tečky tečou od + k −, rychlost a barva podle velikosti proudu (U)">⚡ Proud</button>
@@ -80,6 +92,7 @@
 <main>
   <aside id="palette" class="pal"></aside>
   <aside id="rpalette" class="pal"></aside>
+  <aside id="dpanel" class="pal"></aside>
   <div id="stage"><canvas id="cv"></canvas><div id="info" hidden></div></div>
 </main>
 <div id="calcview"></div>
@@ -92,6 +105,7 @@
 <script src="symbols.js"></script>
 <script src="elec.js"></script>
 <script src="pcb.js"></script>
+<script src="dist.js"></script>
 <script src="info.js"></script>
 <script src="real.js"></script>
 <script src="examples.js"></script>

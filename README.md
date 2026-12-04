@@ -208,6 +208,20 @@ přetažením do okna nebo přes „Otevřít v aplikaci“ ve Finderu. Ukázky 
   a při rozběhu 6 × Iₙ. Ukázka: *Příklady… → Měření a ochrany*.
 - Prvky s kódy 20000+ jsou rozšíření ElectroSchool – původní CADe_SIMU je v souboru nepozná.
 
+## Rozvaděč – jednopólové schéma
+Záložka **Rozvaděč** (⌘4) popisuje rozvaděč jedním datovým modelem: přívod (soustava, síť, hlavní jistič, elektroměr,
+přívodní kabel, přepěťová ochrana, hlavní vypínač, soudobost) → skupiny s proudovými chrániči → obvody (druh, příkon, fáze,
+jistič, kabel, průřez, délka, uložení). Jednopólové schéma se z něj kreslí samo (značky ČSN EN 60617) včetně tabulky obvodů.
+- **Šablona…** – byt 3+kk, rodinný dům, dílna, chata; **+ Obvod**, **+ Chránič**, **Přívod…**; dvojklik / Enter = úprava, ← → = přesun obvodu.
+- **Navrhnout jištění** – jistič podle druhu obvodu a proudu Ib, nejmenší průřez s Iz ≥ In a vyhovujícím úbytkem napětí.
+- **Vyvážit fáze** – rozdělí jednofázové obvody na L1–L3 (světla vždy na různé fáze).
+- **Kontrola** (i průběžně v levém panelu): Ib ≤ In ≤ Iz (ČSN 33 2000-4-43), úbytek napětí 3 % / 5 % včetně přívodu
+  (ČSN 33 2000-5-52 příl. G), zásuvky a koupelna za chráničem 30 mA (ČSN 33 2000-4-41, 33 2000-7-701), světla v bytech za
+  chráničem, zásuvky 16 A jištěné max. 16 A (ČSN 33 2130), chránič jištěný proti přetížení, počet obvodů na chránič, typ
+  chrániče, selektivita, nerovnoměrnost fází, soudobý proud proti hlavnímu jističi, přepěťová ochrana, síť TT.
+- Iz jsou orientační hodnoty (Cu, PVC 70 °C, 30 °C, bez přepočtu na seskupení). Výuková pomůcka, nenahrazuje projekt ani revizi.
+- Rozvaděč se ukládá do souboru `.cad` (za data reality a DPS), PNG a tisk exportují schéma na bílém papíře.
+
 ## Kalkulačky
 Záložka **Kalkulačky** (⌘2, zpět na schéma ⌘1): Ohmův zákon a výkon, proud motoru a jištění, úbytek napětí
 a průřez vodiče, hvězda/trojúhelník, otáčky a skluz, kompenzace účiníku, odpory sériově/paralelně, spotřeba a cena energie.
