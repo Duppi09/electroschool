@@ -63,12 +63,12 @@ const SYM = {
     const on = S.act;
     for (let i = 0; i < d.n; i++) { const x = i * 6; pole(c, x, on, false); line(c, x - 1, 3.5, x + 1, 3.5); c.beginPath(); c.arc(x, 2.8, 0.6, 0, 7); c.fillStyle = '#fff'; c.fill(); c.stroke(); } // odpínač: příčka + kroužek (EN 60617 07-13-08)
     dashed(c, -6, 6, (d.n - 1) * 6 - 1.4, 6); manual(c, -6);
-    T.push([-7.5, 6.5, it.t[0], 2.4, 'right']);
+    T.push([-7.5, 6.5, it.t[0], 2.4, 'right']); if (ES.Dist && ES.Dist.devInfo(it).set) T.push([-7.5, 9.6, ES.Dist.devInfo(it).In + ' A', 2, 'right', '#555']);
   },
   fuse(c, it, d, S, T) {
     for (let i = 0; i < d.n; i++) { const x = i * 6; line(c, x, 0, x, 12); c.fillStyle = S.act ? '#ffc9c2' : '#fff'; c.fillRect(x - 1.1, 3, 2.2, 6); c.strokeRect(x - 1.1, 3, 2.2, 6);
       if (S.act) { c.fillStyle = '#fff'; c.fillRect(x - 0.6, 5, 1.2, 2); line(c, x, 3, x, 5); line(c, x, 7, x, 9); c.save(); c.strokeStyle = '#d92b2b'; line(c, x - 1.6, 7.2, x + 1.6, 4.8); c.restore(); } else line(c, x, 3, x, 9); }
-    T.push([-3.6, 6.5, it.t[0], 2.4, 'right']);
+    T.push([-3.6, 6.5, it.t[0], 2.4, 'right']); if (ES.Dist && ES.Dist.devInfo(it).set) T.push([-3.6, 9.6, 'gG ' + ES.Dist.devInfo(it).In + ' A', 2, 'right', '#555']);
   },
   breaker(c, it, d, S, T) {
     const on = S.act;
@@ -82,6 +82,7 @@ const SYM = {
     }
     dashed(c, -6, 6, (d.n - 1) * 6 - 1.4, 6); dashed(c, -6, 6, -6, 15); dashed(c, -6, 15, -2.4, 15);
     T.push([-7.5, 6.5, it.t[0], 2.4, 'right']);
+    if (d.kind === 'breaker' && ES.Dist) { const o = ES.Dist.devInfo(it); if (o.set) T.push([-7.5, 9.6, o.ch + o.In, 2, 'right', '#555']); if (o.popis) T.push([-7.5, 12.4, o.popis, 1.8, 'right', '#555']); }
     if (d.kind === 'mstarter') { T.push([-7.5, 9.6, 'Ir ' + (it.t[8] || '–') + ' A', 2, 'right', '#555']); currentText(S, T, (d.n - 1) * 6 + 3.5, 15); }
   },
   rcd(c, it, d, S, T) {
@@ -91,7 +92,7 @@ const SYM = {
     c.fillStyle = '#fff'; c.beginPath(); c.ellipse(w / 2, 15, w / 2 + 2.6, 1.9, 0, 0, 7); c.fill(); c.stroke();
     for (let i = 0; i < d.n; i++) line(c, i * 6, 12, i * 6, 21);
     dashed(c, -6, 6, w - 1.4, 6); dashed(c, -6, 6, -6, 15); dashed(c, -6, 15, -2.6, 15);
-    T.push([-7.5, 6.5, it.t[0], 2.4, 'right']); T.push([-7.5, 9.6, 'IΔn 30 mA', 2, 'right', '#555']);
+    T.push([-7.5, 6.5, it.t[0], 2.4, 'right']); { const o = ES.Dist ? ES.Dist.devInfo(it) : { In: 40, idn: 30, typ: 'A' }; T.push([-7.5, 9.6, (o.set ? o.In + ' A / ' : 'IΔn ') + o.idn + ' mA', 2, 'right', '#555']); }
     if (S.sim && S.meas) T.push([w + 3.5, 15, 'IΔ ' + Math.round(S.meas.res * 1000) + ' mA', 2.2, 'left', S.meas.res > 0.03 ? '#d92b2b' : '#555']);
   },
   meter(c, it, d, S, T) {

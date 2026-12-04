@@ -386,12 +386,18 @@ function drawDevice(c, g, S) {
     box(c, 2, 21, w - 4, h - 42, 2, shade(base, 0.3), 0.35);
     const on = !!S.on, mx = w / 2, lev = (S.col && S.col.h) || DARK;
     nameplate(c, g.name, mx, 26, Math.min(w - 6, 16), base);
+    const di = ES.Dist ? ES.Dist.devInfo(it) : null;
+    if (di && di.popis && (ty === 'breaker' || ty === 'fuse') && !S.icon) { // popis obvodu pod štítkem s označením
+      let s = di.popis, sz = Math.min(2, (w - 2.5) / (s.length * 0.52)); if (sz < 1.35) { sz = 1.35; const n = Math.max(3, Math.floor((w - 2.5) / (sz * 0.52)) - 1); if (s.length > n) s = s.slice(0, n) + '…'; }
+      txt(c, s, mx, 30.6, sz, ink, 'center');
+    }
     if (ty === 'fuse') {
       box(c, 4, 31, w - 8, h - 54, 2, shade(base, -0.15), 0.4);
-      for (let i = 0; i < (d.n || 1); i++) { const x = 9 + 18 * i; box(c, x - 3, 36, 6, 14, 1.4, '#e9e3d0', 0.35); circ(c, x, 54, 1.5, S.blown ? '#e53935' : '#888', '#222', 0.25); }
-      txt(c, S.blown ? 'přepálená' : 'gG', mx, h - 25, 2.6, S.blown ? '#c62828' : ink, 'center', true);
+      for (let i = 0; i < (d.n || 1); i++) { const x = 9 + 18 * i; box(c, x - 3, 36, 6, 14, 1.4, '#e9e3d0', 0.35); circ(c, x, 54, 1.7, S.blown ? '#e53935' : (di && ES.Dist.FUSE_COL[di.In]) || '#888', '#222', 0.25); }
+      txt(c, S.blown ? 'přepálená' : 'gG ' + (di ? di.In + ' A' : ''), mx, h - 25, 2.6, S.blown ? '#c62828' : ink, 'center', true);
     } else if (ty === 'mswitch') {
       const r = Math.min(9, w / 2 - 3), cy = h / 2 + 2;
+      if (di) txt(c, di.In + ' A', mx, 31.5, 2.6, ink, 'center', true);
       circ(c, mx, cy, r + 2, shade(base, -0.1), INK, 0.35); txt(c, '0', mx - r - 0.5, cy - r - 1, 2.6, ink); txt(c, 'I', mx + r + 0.5, cy - r - 1, 2.6, ink);
       c.save(); c.translate(mx, cy); c.rotate(on ? Math.PI / 4 : -Math.PI / 4); box(c, -2.4, -r, 4.8, 2 * r, 2.2, lev, 0.4); c.restore();
     } else {
@@ -400,8 +406,8 @@ function drawDevice(c, g, S) {
       box(c, 5.5, ly, w - 11, 7, 1.4, lev, 0.4); c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(6.5, ly + 0.8, w - 13, 1.2);
       box(c, mx - 3, h / 2 + 12, 6, 3.4, 0.6, on ? '#43a047' : '#e53935', 0.25);  // zapnuto zelená, vypnuto červená
       txt(c, on ? 'I ON' : 'O OFF', mx, h / 2 + 18.5, 2.4, ink, 'center', true);
-      if (ty === 'rcd') { box(c, w - 10, 30, 7, 5.5, 1, '#ffe14d', 0.35); txt(c, 'T', w - 6.5, 32.9, 3, INK, 'center', true); txt(c, 'IΔn 30 mA', mx - (w > 40 ? 6 : 2), 33, 2.4, ink); }
-      else txt(c, (d.n || 1) + 'P', mx, 33, 2.6, ink, 'center', true);
+      if (ty === 'rcd') { box(c, w - 10, 30, 7, 5.5, 1, '#ffe14d', 0.35); txt(c, 'T', w - 6.5, 32.9, 3, INK, 'center', true); const o = di || { In: 40, idn: 30, typ: 'A' }; txt(c, o.In + ' A · typ ' + o.typ, mx - (w > 40 ? 6 : 2), 30.6, 2.1, ink); txt(c, 'IΔn ' + o.idn + ' mA', mx - (w > 40 ? 6 : 2), 33.4, 2.4, ink, 'center', true); }
+      else txt(c, di ? ES.Dist.ratingText(it) : (d.n || 1) + 'P', mx, 33.6, 2.7, ink, 'center', true);
     }
     termLabels(c, g, inkOn(shade(base, -0.08)));
   } else if (ty === 'mstarter') {

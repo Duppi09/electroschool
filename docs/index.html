@@ -49,11 +49,13 @@
   <div class="grp sc">
     <button id="autort" data-cmd="autoroute" title="Vodič: klepnete na dva body a všechny vodiče se automaticky přepočítají bez překryvů (A)">Automatické vodiče</button>
     <button data-cmd="reroute" title="Přepočítat všechny vodiče schématu tak, aby se nepřekrývaly (P)">Přetrasovat</button>
+    <button data-cmd="dimp" title="Z jističů, chráničů a spotřebičů ve schématu vytvořit jednopólové schéma rozvaděče">⇢ Rozvaděč</button>
   </div>
   <div class="grp rl">
     <button data-cmd="rfrom" title="Natáhnout vodiče v realitě podle schématu">⇣ Zapojit podle schématu</button>
     <button data-cmd="rto" title="Nakreslit vodiče schématu podle zapojení v realitě">⇡ Překreslit schéma</button>
     <button data-cmd="rcmp" title="Najít rozdíly mezi zapojením v realitě a schématem">Porovnat</button>
+    <button data-cmd="dimp" title="Z rozvaděče postaveného v realitě vytvořit jednopólové schéma, tabulku obvodů a štítky">⇢ Rozvaděč</button>
   </div>
   <div class="grp rl">
     <select id="wnorm" title="Norma pro barvy vodičů"></select>
@@ -73,6 +75,7 @@
     <button data-cmd="pexport" title="Uložit motiv mědi, osazovací a vrtací plán (SVG 1:1) a kusovník (X)">Export k leptání…</button>
   </div>
   <div class="grp ds">
+    <button data-cmd="dimp" title="Převzít rozvaděč postavený v Realitě (nebo nakreslený ve Schématu): jističe, chrániče, spotřebiče, popisy">⇠ Z reality</button>
     <button data-cmd="dtpl" title="Vytvořit rozvaděč ze šablony (byt, rodinný dům, dílna, chata)">Šablona…</button>
     <button data-cmd="dsup" title="Přívod, hlavní jistič, elektroměr, hlavní vypínač, přepěťová ochrana, soudobost">Přívod…</button>
     <button data-cmd="dgrp" title="Přidat skupinu s proudovým chráničem">+ Chránič</button>
@@ -82,6 +85,7 @@
     <button data-cmd="dauto" title="Navrhnout jističe a průřezy kabelů podle zátěže, délky a uložení">Navrhnout jištění</button>
     <button data-cmd="dbal" title="Rozdělit jednofázové obvody rovnoměrně na fáze L1, L2, L3">Vyvážit fáze</button>
     <button data-cmd="dchk" title="Kontrola podle norem ČSN 33 2000">Kontrola</button>
+    <button data-cmd="dlab" title="Vytisknout popisové štítky rozvaděče 1 : 1 (modul 17,5 mm)">Štítky</button>
   </div>
   <div class="grp right ed">
     <span id="simmsg"></span>

@@ -213,3 +213,5 @@ body.calc .grp.ds { display: none; }
 dialog .dlgiss { color: var(--text); font-size: 12px; background: var(--bg); border-radius: 8px; padding: 8px 10px; }
 dialog .dlgiss i { color: var(--muted); font-style: normal; }
 dialog:has(.dlgiss), dialog:has(.diss.dlg) { max-width: 560px; }
+dialog label .pair { display: flex; gap: 6px; min-width: 0; }
+dialog label .pair select { flex: 1; min-width: 0; }

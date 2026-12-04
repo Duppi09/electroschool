@@ -519,6 +519,29 @@ function powerFields(d, it, f) {
   }
   return h;
 }
+// jmenovité hodnoty a popis obvodu u jističe, chrániče, vypínače a pojistky (schéma i realita → rozvaděč)
+function ratingFields(it) {
+  const k = ES.getDef(it.type).kind; if (!['breaker', 'rcd', 'fuse', 'mswitch'].includes(k)) return '';
+  const o = ES.Dist.devInfo(it), sel = (name, list, cur) => '<select name="' + name + '">' + list.map(([v, t]) => '<option value="' + v + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>';
+  const ins = list => list.map(v => [v, v + ' A']);
+  let h = '';
+  if (k === 'breaker') h += '<label>Jistič<span class="pair">' + sel('rch', [['B', 'B'], ['C', 'C'], ['D', 'D']], o.ch) + sel('rin', ins([2, 4, 6, 10, 13, 16, 20, 25, 32, 40, 50, 63]), o.In) + '</span></label>';
+  if (k === 'rcd') h += '<label>Jmenovitý proud' + sel('rin', ins([25, 40, 63, 80, 100]), o.In) + '</label><label>IΔn' + sel('ridn', [[10, '10 mA'], [30, '30 mA'], [100, '100 mA'], [300, '300 mA']], o.idn) + '</label><label>Typ' + sel('rtyp', [['AC', 'AC'], ['A', 'A'], ['F', 'F'], ['B', 'B']], o.typ) + '</label>';
+  if (k === 'mswitch') h += '<label>Jmenovitý proud' + sel('rin', ins([16, 20, 25, 32, 40, 63, 80, 100, 125]), o.In) + '</label>';
+  if (k === 'fuse') h += '<label>Pojistková vložka' + sel('rin', ins([2, 4, 6, 10, 13, 16, 20, 25, 32, 35, 50, 63]), o.In) + '</label>';
+  if (k === 'breaker' || k === 'fuse') h += '<label>Popis obvodu<input name="rpopis" value="' + esc(o.popis) + '" placeholder="např. Zásuvky – kuchyň"></label>';
+  h += '<p>Hodnoty a popis se přenesou do záložky Rozvaděč (jednopólové schéma) a na štítky. ' + (k === 'breaker' ? 'Jističe se podle norem barevně neoznačují – charakteristika a jmenovitý proud (např. B16) jsou natištěné na přístroji (ČSN EN 60898-1).' : k === 'fuse' ? 'Pojistkové vložky D / D0 mají barevný terčík podle jmenovitého proudu (ČSN EN 60269-3).' : '') + '</p>';
+  return h;
+}
+function applyRating(it, v) {
+  if (v.rin === undefined && v.rpopis === undefined) return;
+  const P = ES.Dist.props(it), k = ES.getDef(it.type).kind;
+  if (k === 'breaker' && v.rin !== undefined) P.r = (v.rch || 'B') + v.rin; else if (v.rin !== undefined) P.In = v.rin;
+  if (v.ridn !== undefined) P.idn = v.ridn;
+  if (v.rtyp !== undefined) P.typ = v.rtyp;
+  if (v.rpopis !== undefined) P.p = v.rpopis.replace(/[#*$]/g, '').trim();
+  ES.Dist.setProps(it, P);
+}
 async function editProps(it) {
   const d = ES.getDef(it.type), n = it.n; let h = '<h2>' + esc(d.name) + '</h2>';
   const f = (label, name, val, attr) => '<label>' + label + '<input name="' + name + '" value="' + esc(val) + '" ' + (attr || '') + '></label>';
@@ -544,7 +567,7 @@ async function editProps(it) {
     if (d.kind !== 'trans') h += f(d.kind === 'stage' ? 'Číslo kroku' : 'Označení', 't0', it.t[0], 'autofocus');
     if (d.kind === 'contact' || d.kind === 'contactor') h += '<p>Kontakt se ovládá cívkou (relé, časovačem, tlačítkem) se stejným označením.</p>';
     if (d.sub === 'ton' || d.sub === 'toff' || d.sub === 'stair' || d.click === 'pir') h += f(d.sub === 'stair' || d.click === 'pir' ? 'Doba svitu (s)' : 'Čas (s)', 't5', it.t[5], 'type="number" min="0" step="0.1"');
-    h += powerFields(d, it, f);
+    h += powerFields(d, it, f) + ratingFields(it);
     if (d.kind === 'hsw' || d.home) h += '<p>' + esc(d.norm || '') + '</p>';
     if (d.tariff) h += '<p>Moderní (chytrý) elektroměr s měřením ve dvou tarifech: <b>VT</b> – vysoký (denní) a <b>NT</b> – nízký tarif (noční proud). Tarif přepíná distributor signálem HDO; výstupní relé R1–R2 je v NT sepnuté a ovládá cívku instalačního stykače spotřebičů na NT (bojler, akumulační kamna). Elektroměry: ČSN EN IEC 62052-11, ČSN EN IEC 62053-21, ČSN EN 50470-3 (MID); tarifní řízení: ČSN EN 62054-11 / -21. V simulaci klik = signál HDO.</p>';
     if (d.kind === 'mstarter' || d.kind === 'thermal') h += f('Nastavení Iᵣ (A)', 't8', it.t[8], 'type="number" min="0" step="0.1" placeholder="jen ruční vybavení"') + '<p>Proud, na který je nastavená tepelná spoušť (obvykle jmenovitý proud motoru). Při 6× Iᵣ vybaví asi za 15 s.</p>';
@@ -571,7 +594,7 @@ async function editProps(it) {
   if (v.size) { n[10] = n[8] + 6; n[11] = n[9] + (+v.size || 4); }
   if (v.t5 !== undefined) it.t[5] = String(Math.max(0, parseFloat(v.t5) || 0));
   for (const k of ['t6', 't7', 't8', 't9']) if (v[k] !== undefined) it.t[+k.slice(1)] = v[k] === '' ? '' : String(Math.max(0, parseFloat(String(v[k]).replace(',', '.')) || 0));
-  if (v.t4 !== undefined) it.t[4] = v.t4;
+  if (v.t4 !== undefined) it.t[4] = v.t4; applyRating(it, v);
   if (v.t6 !== undefined) it.t[6] = v.t6;
   if (v.color) { const c = parseInt(v.color.slice(1), 16); n[16] = ((c >> 16) & 255) | (c & 0xff00) | ((c & 255) << 16); n[18] = +v.lw || 0; }
   for (const k in v) if (k.startsWith('term')) it.t[2 + +k.slice(4)] = v[k].replace(/[#*]/g, '');
@@ -972,14 +995,15 @@ async function cmd(c) {
   if (dlg.open) return;
   if (c === 'info') { setInfo(infoHidden); return; }
   if (c === 'flow') { setFlow(!flowOn); return; }
+  if (c === 'dimp') { if (sim) simToggle(); dImport(); return; }
   if (c === 'theme') { setTheme(themePref === 'auto' ? (themeMQ && themeMQ.matches ? 'light' : 'dark') : themePref === 'dark' ? 'light' : 'dark'); return; }
   if (/^theme-(auto|light|dark)$/.test(c)) { setTheme(c.slice(6)); return; }
   if (c === 'keys') { showKeys(); return; }
   if (c === 'print') { if (mode !== 'calc') printView(); return; }
   if (mode === 'pcb') { if (['copy', 'paste', 'selectall', 'sim', 'autoroute', 'reroute'].includes(c)) return; if (['delete', 'cut', 'rotate', 'fit', 'png', 'pexport', 'pplace', 'proute', 'pjump', 'pclear'].includes(c)) return pcmd(c); }
   else if (/^p(export|place|route|jump|clear)$/.test(c)) return;
-  if (mode === 'dist') { if (['copy', 'paste', 'cut', 'selectall', 'sim', 'autoroute', 'reroute', 'rotate'].includes(c)) return; if (['delete', 'fit', 'png'].includes(c) || /^d(add|grp|tpl|auto|bal|chk|sup)$/.test(c)) return dcmd(c); }
-  else if (/^d(add|grp|tpl|auto|bal|chk|sup)$/.test(c)) return;
+  if (mode === 'dist') { if (['copy', 'paste', 'cut', 'selectall', 'sim', 'autoroute', 'reroute', 'rotate'].includes(c)) return; if (['delete', 'fit', 'png'].includes(c) || /^d(add|grp|tpl|auto|bal|chk|sup|lab)$/.test(c)) return dcmd(c); }
+  else if (/^d(add|grp|tpl|auto|bal|chk|sup|lab)$/.test(c)) return;
   if (mode === 'calc' && !['new', 'open', 'save', 'saveas', 'sim', 'png'].includes(c)) return;
   if (mode === 'calc' && ['new', 'open', 'sim', 'png'].includes(c)) setTab('schema');
   if (mode === 'real') switch (c) {
@@ -1314,7 +1338,7 @@ async function rEditDevice(g) {
   if (g.type === 'timer') h += f('Čas (s)', 't5', it.t[5], 'type="number" min="0" step="0.1"');
   if (g.type === 'thermal' || g.type === 'mstarter') h += f('Nastavení Ir (A)', 't8', it.t[8], 'type="number" min="0" step="0.1"');
   if (/^motor/.test(g.type)) h += f('Výkon motoru (kW)', 't9', it.t[9], 'type="number" min="0.1" step="0.1"');
-  h += powerFields(ES.getDef(it.type), it, f);
+  h += powerFields(ES.getDef(it.type), it, f) + ratingFields(it);
   if (ES.getDef(it.type).click === 'pir' || d.sub === 'stair') h += f('Doba svitu (s)', 't5', it.t[5], 'type="number" min="0" step="0.1"');
   if (g.type === 'trafo') h += f('Primární napětí (V)', 't6', it.t[6] || '230', 'type="number" min="1"') + f('Sekundární napětí (V)', 't7', it.t[7] || '24', 'type="number" min="1"');
   const addOpts = g.fam === 'K' ? [[7000, 'pomocný NO'], [7001, 'pomocný NC']] : g.fam === 'T' ? (ES.getDef(it.type).sub === 'toff' ? [[7008, 'časový NO'], [7009, 'časový NC']] : [[7004, 'časový NO'], [7005, 'časový NC']])
@@ -1326,7 +1350,7 @@ async function rEditDevice(g) {
   if (v.t0 !== undefined && v.t0.replace(/[#*]/g, '') !== g.name) { nm = v.t0.replace(/[#*]/g, ''); for (const m of g.items) m.t[0] = nm; }
   const c = {}; if (v.bc && v.bc.toLowerCase() !== '#f5f5f3') c.b = v.bc; if (v.hc && v.hc.toLowerCase() !== '#2b2b2e') c.h = v.hc;
   if (c.b || c.h) doc.real.col[g.uid] = c; else delete doc.real.col[g.uid];
-  if (v.t4 !== undefined) it.t[4] = v.t4;
+  if (v.t4 !== undefined) it.t[4] = v.t4; applyRating(it, v);
   if (v.t5 !== undefined) it.t[5] = String(Math.max(0, parseFloat(v.t5) || 0));
   for (const k of ['t6', 't7', 't8', 't9']) if (v[k] !== undefined) it.t[+k.slice(1)] = v[k] === '' ? '' : String(Math.max(0, parseFloat(String(v[k]).replace(',', '.')) || 0));
   if (v.addc) {
@@ -1801,6 +1825,7 @@ const D = ES.Dist;
 const dview = { s: 2, ox: 30, oy: 20, fitted: false };
 let dsel = null, dcache = { ver: -1, d: null }, ddrag = null, dpanelKey = '';
 const DHINT = 'Rozvaděč: klik = vybrat obvod / chránič / přívod, dvojklik nebo Enter = upravit, ⌫ = smazat, ← → = přesunout obvod. Tažení = posun, ⌘ + kolečko = zoom. Schéma se kreslí samo z popisu rozvaděče.';
+function dTouch() { if (doc.dist) ES.Dist.syncToDoc(doc); touch(); }
 function dEnsure() { if (!doc.dist) doc.dist = D.empty(); return doc.dist; }
 function dData() { const d = doc.dist; if (!d) return null; if (dcache.ver !== ver || dcache.d !== d) dcache = { ver, d, L: D.layout(d), res: D.calc(d) }; return dcache; }
 function dToWorld(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left - dview.ox) / dview.s, (e.clientY - r.top - dview.oy) / dview.s]; }
@@ -1841,7 +1866,7 @@ function buildDistPanel(force) {
     let no = 0;
     d.groups.forEach(g => {
       const r = g.rcd;
-      h += '<div class="dgrp' + on('group', g.id) + '" data-k="group" data-id="' + g.id + '"><span>' + (r ? '-FI' + D.rcdNo(d, g) + ' · ' + r.In + ' A / ' + r.idn + ' mA · ' + r.poles + 'P ' + r.typ : 'Bez chrániče') + '</span><span>' + g.circs.length + '</span></div>';
+      h += '<div class="dgrp' + on('group', g.id) + '" data-k="group" data-id="' + g.id + '"><span>' + (r ? (g.ref || '-FI' + D.rcdNo(d, g)) + ' · ' + r.In + ' A / ' + r.idn + ' mA · ' + r.poles + 'P ' + r.typ : 'Bez chrániče') + '</span><span>' + g.circs.length + '</span></div>';
       if (!g.circs.length) h += '<p class="palnote">Prázdná skupina – přidejte obvod.</p>';
       for (const c of g.circs) {
         no++; const cr = res.circ[c.id] || {}, k = D.KINDS[c.kind] || D.KINDS.other;
@@ -1892,7 +1917,7 @@ function dShift(dir) { // přesun obvodu doleva / doprava, i do sousední skupin
   else if (dir < 0 && gi > 0) { g.circs.splice(i, 1); d.groups[gi - 1].circs.push(c); }
   else if (dir > 0 && gi < d.groups.length - 1) { g.circs.splice(i, 1); d.groups[gi + 1].circs.unshift(c); }
   else { undoStack.pop(); return; }
-  touch(); render();
+  dTouch(); render();
 }
 // ---- dialogy
 const dOpt = (list, cur) => list.map(([v, t]) => '<option value="' + esc(v) + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + esc(t) + '</option>').join('');
@@ -1905,15 +1930,16 @@ function dEdit() {
 }
 function dEditCirc(c, g) {
   const d = doc.dist, ph3 = d.sup.ph === 3, dd = dData(), r = dd.res.circ[c.id] || {}, F = D.fmt;
-  const groups = d.groups.map((x, i) => [i, x.rcd ? 'za chráničem -FI' + D.rcdNo(d, x) + ' (' + x.rcd.In + ' A / ' + x.rcd.idn + ' mA)' : 'bez chrániče (skupina ' + (i + 1) + ')']);
+  const groups = d.groups.map((x, i) => [i, x.rcd ? 'za chráničem ' + (x.ref || '-FI' + D.rcdNo(d, x)) + ' (' + x.rcd.In + ' A / ' + x.rcd.idn + ' mA)' : 'bez chrániče (skupina ' + (i + 1) + ')']);
   const iss = dd.res.issues.filter(i => i.id === c.id);
   let h = '<h2>Obvod ' + r.no + ' – ' + esc(c.name) + '</h2>';
   h += '<label>Název<input name="name" value="' + esc(c.name) + '" autofocus></label>';
+  h += '<label>Označení jističe<input name="ref" value="' + esc(c.ref || '') + '" placeholder="-FA' + r.no + ' (automaticky)"></label>';
   h += '<label>Druh<select name="kind">' + dOpt(D.KIND_ORDER.map(k => [k, D.KINDS[k].n]), c.kind) + '</select></label>';
   h += '<label>Příkon (W)<input name="P" type="number" min="0" step="50" value="' + (+c.P || 0) + '"></label>';
   h += '<label>Fáze<select name="ph">' + dOpt((ph3 ? [['L1', 'L1'], ['L2', 'L2'], ['L3', 'L3'], ['3f', 'třífázový (L1, L2, L3)']] : [['L1', 'L (jednofázový)']]), c.ph) + '</select></label>';
   h += '<label>Jistič<select name="In">' + dOpt(D.IN.filter(v => v <= 63).map(v => [v, v + ' A']), c.In) + '</select></label>';
-  h += '<label>Charakteristika<select name="ch">' + dOpt([['B', 'B – běžné obvody'], ['C', 'C – motory, rozběhové proudy'], ['D', 'D – velké záběrné proudy']], c.ch) + '</select></label>';
+  h += '<label>Charakteristika<select name="ch">' + dOpt([['B', 'B – běžné obvody'], ['C', 'C – motory, rozběhové proudy'], ['D', 'D – velké záběrné proudy'], ['gG', 'gG – pojistka']], c.ch) + '</select></label>';
   h += '<label>Kabel<input name="cabType" value="' + esc(c.cabType || 'CYKY-J') + '"></label>';
   h += '<label>Průřez<select name="cs">' + dOpt(D.CS.map(v => [v, F(v, 1) + ' mm²']), c.cs) + '</select></label>';
   h += '<label>Délka (m)<input name="len" type="number" min="0" step="1" value="' + (+c.len || 0) + '"></label>';
@@ -1925,20 +1951,20 @@ function dEditCirc(c, g) {
   ask(h, [['del', 'Smazat'], ['auto', 'Navrhnout jištění'], ['no', 'Zrušit'], ['ok', 'Uložit']]).then(res => {
     if (!res || res === 'no') return;
     pushUndo();
-    if (res === 'del') { g.circs.splice(g.circs.indexOf(c), 1); dsel = null; touch(); render(); return; }
+    if (res === 'del') { g.circs.splice(g.circs.indexOf(c), 1); dsel = null; dTouch(); render(); return; }
     const v = Object.fromEntries(new FormData(form)), oldKind = c.kind;
-    c.name = String(v.name || '').trim() || D.KINDS[v.kind].n; c.kind = v.kind; c.P = Math.max(0, dNum(v.P, c.P));
+    c.name = String(v.name || '').trim() || D.KINDS[v.kind].n; c.ref = String(v.ref || '').replace(/[#*]/g, '').trim(); c.kind = v.kind; c.P = Math.max(0, dNum(v.P, c.P));
     c.ph = v.ph; c.In = dNum(v.In, c.In); c.ch = v.ch; c.cabType = String(v.cabType || 'CYKY-J').trim(); c.cs = dNum(v.cs, c.cs); c.len = Math.max(0, dNum(v.len, c.len)); c.method = v.method; c.cos = Math.min(1, Math.max(0.5, dNum(v.cos, 1)));
     if (c.kind !== oldKind && D.KINDS[c.kind].ph3 && ph3) c.ph = '3f';
     const ng = d.groups[+v.grp]; if (ng && ng !== g) { g.circs.splice(g.circs.indexOf(c), 1); ng.circs.push(c); }
     if (res === 'auto') D.design(d, c);
-    touch(); render();
+    dTouch(); render();
     if (res === 'auto') hint('Obvod ' + c.name + ': navrženo ' + c.ch + c.In + ', ' + D.cableTxt(c) + '.');
   });
 }
 function dEditGroup(g) {
   const d = doc.dist, r = g.rcd || D.newRcd(d);
-  let h = '<h2>' + (g.rcd ? 'Proudový chránič -FI' + D.rcdNo(d, g) : 'Skupina bez chrániče') + '</h2>';
+  let h = '<h2>' + (g.rcd ? 'Proudový chránič ' + (g.ref || '-FI' + D.rcdNo(d, g)) : 'Skupina bez chrániče') + '</h2>';
   h += '<label>Chránič<select name="poles">' + dOpt([['0', 'bez chrániče'], ['2', '2P (1+N)'], ['4', '4P (3+N)']], g.rcd ? r.poles : 0) + '</select></label>';
   h += '<label>Jmenovitý proud<select name="In">' + dOpt([25, 40, 63, 80, 100].map(v => [v, v + ' A']), r.In) + '</select></label>';
   h += '<label>Reziduální proud IΔn<select name="idn">' + dOpt([[10, '10 mA'], [30, '30 mA – ochrana osob'], [100, '100 mA'], [300, '300 mA – ochrana před požárem']], r.idn) + '</select></label>';
@@ -1950,13 +1976,13 @@ function dEditGroup(g) {
     if (res === 'del') {
       const i = d.groups.indexOf(g), other = d.groups[i - 1] || d.groups[i + 1];
       if (g.circs.length && other) other.circs.push(...g.circs);
-      d.groups.splice(i, 1); dsel = null; touch(); render();
+      d.groups.splice(i, 1); dsel = null; dTouch(); render();
       if (g.circs.length) hint(other ? 'Skupina smazána, její obvody se přesunuly do sousední skupiny.' : 'Skupina i její obvody smazány.');
       return;
     }
     const v = Object.fromEntries(new FormData(form));
     g.rcd = v.poles === '0' ? null : { poles: +v.poles, In: +v.In, idn: +v.idn, typ: v.typ };
-    touch();
+    dTouch();
     if (res === 'add') { dcmd('dadd', g); return; }
     render();
   });
@@ -1985,14 +2011,14 @@ function dEditSup() {
     d.name = String(v.name || '').trim(); d.title = String(v.title || '').trim(); S.ph = +v.ph; S.net = v.net; S.mainIn = +v.mainIn; S.mainCh = v.mainCh; S.meter = v.meter === '1';
     S.cabType = String(v.cabType || 'CYKY-J').trim(); S.cs = dNum(v.cs, S.cs); S.len = Math.max(0, dNum(v.len, S.len)); S.method = v.method; d.mainSw = +v.mainSw; S.spd = v.spd; S.beta = Math.min(1, Math.max(0.1, dNum(v.beta, 0.6)));
     if (S.ph !== oldPh) { for (const g of d.groups) if (g.rcd) g.rcd.poles = S.ph === 3 ? 4 : 2; D.balance(d); }
-    touch(); render();
+    dTouch(); render();
   });
 }
 async function dTemplate() {
   let h = '<h2>Rozvaděč ze šablony</h2><label>Šablona<select name="t">' + dOpt(D.TEMPLATES, 'byt') + '</select></label>';
   h += '<p>Šablona vytvoří přívod, chrániče a obvody, rozdělí je na fáze a navrhne jističe a průřezy. Pak upravte názvy, příkony a délky podle skutečnosti.' + (doc.dist && D.hasData(doc.dist) ? ' <b>Současný rozvaděč se nahradí</b> (lze vrátit ⌘Z).' : '') + '</p>';
   const r = await ask(h, [['no', 'Zrušit'], ['ok', 'Vytvořit']]); if (r !== 'ok') return;
-  const v = Object.fromEntries(new FormData(form)); pushUndo(); doc.dist = D.template(v.t); dsel = null; touch(); dFit();
+  const v = Object.fromEntries(new FormData(form)); pushUndo(); doc.dist = D.template(v.t); dsel = null; dTouch(); dFit();
   const res = D.calc(doc.dist); hint('Vytvořeno: ' + D.allCircs(doc.dist).length + ' obvodů, kontrola: ' + (res.nErr ? res.nErr + ' chyb' : 'bez chyb') + (res.nWarn ? ', ' + res.nWarn + ' upozornění' : '') + '.');
 }
 function dIssues() {
@@ -2013,15 +2039,17 @@ async function dcmd(c, target) {
     case 'dtpl': dTemplate(); return;
     case 'dsup': dsel = { kind: 'sup' }; render(); dEditSup(); return;
     case 'dchk': dIssues(); return;
+    case 'dimp': dImport(); return;
+    case 'dlab': dLabels(); return;
     case 'png': { const cv2 = dExportCanvas(6); if (!cv2) return; const u8 = unb64(cv2.toDataURL('image/png').split(',')[1]); saveOut(fileName.replace(/\.cad$/i, '') + ' - jednopólové schéma.png', u8, 'image/png', 'Obrázek PNG', '.png'); return; }
     case 'delete': {
       if (!d || !dsel) return; const { g, c: cc } = dFind(dsel.id || ''); pushUndo();
       if (cc) { g.circs.splice(g.circs.indexOf(cc), 1); hint('Obvod „' + cc.name + '“ smazán.'); }
       else if (g && !g.circs.length) d.groups.splice(d.groups.indexOf(g), 1);
       else if (g) { undoStack.pop(); dEditGroup(g); return; } else { undoStack.pop(); return; }
-      dsel = null; touch(); render(); return;
+      dsel = null; dTouch(); render(); return;
     }
-    case 'dgrp': { const dd0 = dEnsure(); pushUndo(); const g = D.newGroup(dd0); dd0.groups.push(g); dsel = { kind: 'group', id: g.id }; touch(); dFit(); dEditGroup(g); return; }
+    case 'dgrp': { const dd0 = dEnsure(); pushUndo(); const g = D.newGroup(dd0); dd0.groups.push(g); dsel = { kind: 'group', id: g.id }; dTouch(); dFit(); dEditGroup(g); return; }
     case 'dadd': {
       const dd0 = dEnsure(), fresh = !dd0.groups.length; pushUndo();
       if (fresh) dd0.groups.push(D.newGroup(dd0));
@@ -2030,12 +2058,30 @@ async function dcmd(c, target) {
       if (!g) g = [...dd0.groups].reverse().find(x => x.rcd) || dd0.groups[dd0.groups.length - 1];
       const nc = D.newCirc('socket', 'Nový obvod'); if (dd0.sup.ph === 3) { const r = D.calc(dd0); nc.ph = ['L1', 'L2', 'L3'].reduce((a, b) => r.kw[b] < r.kw[a] ? b : a); }
       const f = dsel && dFind(dsel.id || ''); if (f && f.c && f.g === g) g.circs.splice(g.circs.indexOf(f.c) + 1, 0, nc); else g.circs.push(nc);
-      D.design(dd0, nc); dsel = { kind: 'circ', id: nc.id }; touch(); if (fresh || !dview.fitted) dFit(); else { render(); dScrollTo(nc.id); }
+      D.design(dd0, nc); dsel = { kind: 'circ', id: nc.id }; dTouch(); if (fresh || !dview.fitted) dFit(); else { render(); dScrollTo(nc.id); }
       dEditCirc(nc, g); return;
     }
-    case 'dauto': { if (!d) return; pushUndo(); D.design(d); touch(); render(); const r = D.calc(d); hint('Navrženy jističe a průřezy kabelů podle zátěže, délky a uložení. Kontrola: ' + (r.nErr ? r.nErr + ' chyb' : 'bez chyb') + (r.nWarn ? ', ' + r.nWarn + ' upozornění' : '') + '.'); return; }
-    case 'dbal': { if (!d) return; pushUndo(); D.balance(d); touch(); render(); const r = D.calc(d); hint(d.sup.ph === 3 ? 'Fáze vyváženy: L1 ' + D.fmt(r.kw.L1 / 1000, 1) + ' kW, L2 ' + D.fmt(r.kw.L2 / 1000, 1) + ' kW, L3 ' + D.fmt(r.kw.L3 / 1000, 1) + ' kW (světla jsou rozdělená na různé fáze).' : 'Jednofázová instalace – vše na L.'); return; }
+    case 'dauto': { if (!d) return; pushUndo(); D.design(d); dTouch(); render(); const r = D.calc(d); hint('Navrženy jističe a průřezy kabelů podle zátěže, délky a uložení. Kontrola: ' + (r.nErr ? r.nErr + ' chyb' : 'bez chyb') + (r.nWarn ? ', ' + r.nWarn + ' upozornění' : '') + '.'); return; }
+    case 'dbal': { if (!d) return; pushUndo(); D.balance(d); dTouch(); render(); const r = D.calc(d); hint(d.sup.ph === 3 ? 'Fáze vyváženy: L1 ' + D.fmt(r.kw.L1 / 1000, 1) + ' kW, L2 ' + D.fmt(r.kw.L2 / 1000, 1) + ' kW, L3 ' + D.fmt(r.kw.L3 / 1000, 1) + ' kW (světla jsou rozdělená na různé fáze).' : 'Jednofázová instalace – vše na L.'); return; }
   }
+}
+function dImport() {
+  const r = D.fromDoc(doc, doc.dist);
+  if (!r.circs) { ask('<h2>Nic k převzetí</h2><p>Ve schématu ani v realitě nejsou jističe. Postavte rozvaděč v záložce Realita nebo Schéma (sada <b>Domovní instalace</b>: přívod, elektroměr, hlavní vypínač, chrániče, jističe, zásuvky, svítidla, spotřebiče), propojte ho a zkuste to znovu.</p>', [['ok', 'OK']]); return; }
+  pushUndo(); doc.dist = r.dist; dsel = null; dTouch(); dview.fitted = false;
+  if (mode !== 'dist') setTab('dist'); else dFit();
+  hint('Převzato ' + (r.real ? 'z reality' : 'ze schématu') + ': ' + r.circs + ' obvodů, ' + r.groups + ' skupin. Názvy, jištění a chrániče se při úpravách zapisují zpět k přístrojům.' + (r.notes.length ? ' ⚠ ' + r.notes.slice(0, 3).join(' ') : ''));
+}
+function dLabels() {
+  const d = doc.dist; if (!d) return;
+  const L = D.labels(d), ROW = 12, rows = [[]]; let m = 0;
+  for (const x of L) { if (m + x.m > ROW && rows[rows.length - 1].length) { rows.push([]); m = 0; } rows[rows.length - 1].push(x); m += x.m; }
+  const cell = x => '<div class="c' + (x.rcd ? ' r' : '') + '" style="width:' + (x.m * 17.5) + 'mm"><b>' + esc(x.a) + '</b><i>' + esc(x.b) + '</i><span>' + esc(x.c) + '</span></div>';
+  const base = fileName.replace(/\.cad$/i, '');
+  printHTML('<!doctype html><html><head><meta charset="utf-8"><title>' + esc(base) + ' – štítky rozvaděče</title><style>@page { size: A4 landscape; margin: 10mm; } html, body { margin: 0; font: 8pt -apple-system, Helvetica, Arial, sans-serif; color: #000; background: #fff; }' +
+    ' h1 { font-size: 11pt; margin: 0 0 2mm; } p { margin: 0 0 4mm; color: #444; } .row { display: flex; margin: 0 0 5mm; } .c { box-sizing: border-box; height: 15mm; border: 0.25mm solid #000; margin-right: -0.25mm; padding: 0.8mm 1mm; overflow: hidden; display: flex; flex-direction: column; text-align: center; }' +
+    ' .c b { font-size: 7.5pt; } .c i { font-style: normal; font-size: 6.5pt; } .c span { font-size: 6pt; line-height: 1.1; } .c.r { background: #f1f1f1; }</style></head><body><h1>' + esc((d.name ? d.name + ' – ' : '') + (d.title || 'Rozvaděč')) + ' – štítky</h1><p>Měřítko 1 : 1, modul 17,5 mm, řada ' + ROW + ' modulů. Tiskněte bez zmenšení (100 %).</p>' +
+    rows.map(r => '<div class="row">' + r.map(cell).join('') + '</div>').join('') + '</body></html>', base + ' – štítky');
 }
 // ------------------------------------------------------------ motiv: automaticky podle systému / světlý / tmavý
 let themePref = (() => { try { const v = localStorage.getItem('es.theme'); return v === 'light' || v === 'dark' ? v : 'auto'; } catch (e) { return 'auto'; } })();

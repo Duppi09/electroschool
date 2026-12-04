@@ -90,7 +90,7 @@ function calc(d) {
   if (rcdGroups.length === 1 && circs.length > 4) add('warn', 'Všechny obvody jsou za jedním chráničem – při poruše vypne celý byt. Rozdělte obvody alespoň mezi dva chrániče (a světla mezi oba).', 'ČSN 33 2000-3 čl. 314: rozdělení instalace');
   d.groups.forEach((g, gi) => {
     if (!g.rcd || !g.circs.length) return;
-    const r = g.rcd, nm = 'Chránič -FI' + rcdNo(d, g);
+    const r = g.rcd, nm = 'Chránič ' + (g.ref || '-FI' + rcdNo(d, g));
     if (g.circs.some(c => c.ph === '3f') && r.poles < 4) add('err', nm + ' je dvoupólový, ale chrání třífázový obvod.', 'chránič musí odpojit všechny živé vodiče');
     if (!ph3sup && r.poles === 4) add('warn', nm + ': čtyřpólový chránič v jednofázové instalaci – stačí 2P.', '');
     let ph = { L1: 0, L2: 0, L3: 0 }; for (const c of g.circs) { const ib = ibOf(c); if (c.ph === '3f') PHASES.forEach(p => ph[p] += ib); else ph[ph3sup ? c.ph : 'L1'] += ib; }
@@ -133,8 +133,7 @@ function design(d, only) {
     const ib = ibOf(c);
     c.In = IN.find(v => v >= Math.max(ib, k.In)) || IN[IN.length - 1]; // obvyklé jištění daného druhu, nejméně Ib
     c.ch = k.ch || 'B';
-    let cs = CS.find(v => v >= k.cs && izOf(c.method, ph3 ? 3 : 2, v) >= c.In && dUof(ib, +c.len || 0, v, +c.cos || 1, ph3) + res0.dUsup <= k.dU);
-    c.cs = cs || CS.find(v => izOf(c.method, ph3 ? 3 : 2, v) >= c.In) || CS[CS.length - 1];
+    pickCable(d, c, res0);
   }
   if (only) return;
   // přívod: kabel podle hlavního jističe
@@ -142,6 +141,12 @@ function design(d, only) {
   S.cs = CS.find(v => v >= 6 && izOf(S.method, ph3 ? 3 : 2, v) >= S.mainIn && dUof(res0.Ip, +S.len || 0, v, 0.95, ph3) <= 1.5) || S.cs;
   if (!d.mainSw || d.mainSw < S.mainIn) d.mainSw = IN.find(v => v >= S.mainIn && v >= 32) || 63;
   for (const g of d.groups) if (g.rcd && g.rcd.In < S.mainIn) g.rcd.In = IN.find(v => v >= S.mainIn && v >= 25) || 63;
+}
+// nejmenší průřez s Iz ≥ In a vyhovujícím úbytkem napětí
+function pickCable(d, c, res0) {
+  res0 = res0 || calc(d); const k = KINDS[c.kind] || KINDS.other, ph3 = c.ph === '3f' && d.sup.ph === 3, ib = ibOf(c);
+  const cs = CS.find(v => v >= k.cs && izOf(c.method, ph3 ? 3 : 2, v) >= c.In && dUof(ib, +c.len || 0, v, +c.cos || 1, ph3) + res0.dUsup <= k.dU);
+  c.cs = cs || CS.find(v => izOf(c.method, ph3 ? 3 : 2, v) >= c.In) || CS[CS.length - 1];
 }
 function balance(d) {
   if (d.sup.ph !== 3) { allCircs(d).forEach(c => { c.ph = 'L1'; }); return; }
@@ -196,11 +201,163 @@ function template(key) {
   return d;
 }
 
+// ------------------------------------------------------------ přístroje ve schématu / realitě
+// Jmenovité hodnoty a popis obvodu jsou uložené přímo u prvku (sdílí schéma, realita i rozvaděč) v poli t[1],
+// které CADe_SIMU nepoužívá: „r=B16;p=Zásuvky kuchyň“ (jistič), „In=40;idn=30;typ=A“ (chránič), „In=40“ (vypínač, pojistka).
+const RATED = new Set(['breaker', 'rcd', 'fuse', 'mswitch']);
+function props(it) { const o = {}; String(it.t[1] || '').split(';').forEach(kv => { const i = kv.indexOf('='); if (i > 0) o[kv.slice(0, i).trim()] = kv.slice(i + 1).trim(); }); return o; }
+function setProps(it, o) { it.t[1] = Object.entries(o).filter(([, v]) => v !== '' && v != null).map(([k, v]) => k + '=' + String(v).replace(/[;#*$=]/g, ',').trim()).join(';'); }
+function devInfo(it) {
+  const d = ES.getDef(it.type), P = props(it), n = d.n || 1, o = { kind: d.kind, poles: n, popis: P.p || '', set: false };
+  if (d.kind === 'breaker') { const m = /^\s*([BCDKZ])?\s*(\d+(?:[.,]\d+)?)/i.exec(P.r || ''); o.ch = m && m[1] ? m[1].toUpperCase() : 'B'; o.In = m ? parseFloat(m[2].replace(',', '.')) : 16; o.set = !!m; }
+  else if (d.kind === 'rcd') { o.In = parseFloat(P.In) || 40; o.idn = parseFloat(P.idn) || 30; o.typ = String(P.typ || '').toUpperCase() || 'A'; o.set = !!(P.In || P.idn); }
+  else if (d.kind === 'mswitch' || d.kind === 'fuse') { o.In = parseFloat(P.In) || (d.kind === 'fuse' ? 16 : 40); o.set = !!P.In; }
+  else if (d.kind === 'mstarter') { o.In = parseFloat(it.t[8]) || 10; o.ch = 'M'; }
+  return o;
+}
+function ratingText(it) {
+  const d = ES.getDef(it.type), o = devInfo(it);
+  if (d.kind === 'breaker') return o.ch + o.In;
+  if (d.kind === 'rcd') return o.In + ' A / ' + o.idn + ' mA';
+  if (d.kind === 'mswitch' || d.kind === 'fuse') return o.In + ' A';
+  return '';
+}
+// barevné označení pojistkových vložek D / D0 podle jmenovitého proudu (ČSN EN 60269-3); jističe barevně označené nejsou
+const FUSE_COL = { 2: '#f4a7c0', 4: '#8b5a2b', 6: '#2e9e3e', 10: '#d62828', 13: '#1b1b1b', 16: '#8d8d8d', 20: '#2f80ed', 25: '#f3d21c', 32: '#8e44ad', 35: '#1b1b1b', 50: '#f4f4f4', 63: '#b87333' };
+
+const LOADK = { socket: 'socket', socket3: 'cee', load3: 'stove', motor3: 'motor', motorYD: 'motor', motor1: 'motor' };
+function loadKind(d) { if (LOADK[d.kind]) return LOADK[d.kind]; if (d.kind === 'load') return { light: 'light', heater: 'boiler', fan: 'other', bell: 'other' }[d.sub] || null; return null; }
+function loadP(it) {
+  const d = ES.getDef(it.type), v = parseFloat(String(it.t[9] || '').replace(',', '.'));
+  if (/^motor/.test(d.kind)) return (v > 0 ? v : d.kind === 'motor1' ? 0.75 : d.kind === 'motorYD' ? 7.5 : 4) * 1000;
+  return v > 0 ? v : +((d.defaults || {})[9] || 0);
+}
+// Ze schématu nebo z reality: najde přívod, hlavní jistič / vypínač, chrániče, jističe a spotřebiče za nimi.
+function fromDoc(doc, prev) {
+  const real = !!(doc.real && doc.real.wires && doc.real.wires.length);
+  const nets = real ? ES.buildRealNets(doc) : ES.buildNets(doc);
+  const tp = new Map(); // schéma: souřadnice svorek
+  const netOf = (it, ti) => { if (real) return nets.ofKey.get(it.uid + ':' + ti); let t = tp.get(it.uid); if (!t) tp.set(it.uid, t = ES.termsOf(it)); const p = t[ti]; return p ? nets.ofKey.get(p[0] + ',' + p[1]) : undefined; };
+  // spojovací svorky spojují všechny své vývody
+  const par = new Map(), F = n => { if (n === undefined) return undefined; while (par.has(n) && par.get(n) !== n) n = par.get(n); return n; };
+  for (const it of doc.items) { const d = ES.getDef(it.type); if (d.kind !== 'clamp') continue; const ns = d.terms.map((_, i) => F(netOf(it, i))).filter(n => n !== undefined); for (const n of ns.slice(1)) if (F(n) !== F(ns[0])) par.set(F(n), F(ns[0])); }
+  const N = (it, ti) => F(netOf(it, ti));
+  const PASS = new Set(['breaker', 'rcd', 'fuse', 'mswitch', 'mstarter', 'emeter', 'emeter3']);
+  const devs = [], supPot = new Map(); let ph3 = false;
+  for (const it of doc.items) {
+    const d = ES.getDef(it.type);
+    if (d.kind === 'supply') d.pots.forEach((p, i) => { const n = N(it, i); if (n !== undefined && !supPot.has(n)) supPot.set(n, p === 'P' ? 'L1' : p); if (p === 'L2' || p === 'L3') ph3 = true; });
+    if (!PASS.has(d.kind)) continue;
+    devs.push({ it, d, kind: d.kind, poles: (d.poles || []).filter(p => !p.hdo).map(p => ({ a: N(it, p.a), b: N(it, p.b) })), info: devInfo(it), kids: [] });
+  }
+  const byOut = new Map(); devs.forEach(D => D.poles.forEach((p, j) => { if (p.b === undefined) return; if (!byOut.has(p.b)) byOut.set(p.b, []); byOut.get(p.b).push([D, j]); }));
+  const potOf = (net, seen) => {
+    if (net === undefined) return null; if (supPot.has(net)) return supPot.get(net);
+    seen = seen || new Set(); if (seen.has(net)) return null; seen.add(net);
+    for (const [D, j] of byOut.get(net) || []) { const r = potOf(D.poles[j].a, seen); if (r) return r; } return null;
+  };
+  for (const D of devs) { D.parent = null; for (const p of D.poles) { for (const [P] of byOut.get(p.a) || []) if (P !== D) { D.parent = P; break; } if (D.parent) break; } }
+  // cyklus (chybné zapojení) přerušit
+  for (const D of devs) { let k = 0, x = D.parent; while (x && k++ < 50) { if (x === D) { D.parent = null; break; } x = x.parent; } }
+  devs.forEach(D => { if (D.parent) D.parent.kids.push(D); });
+  const anc = D => { const a = []; for (let x = D.parent; x; x = x.parent) a.push(x); return a; };
+  const passNets = new Set(); devs.forEach(D => D.poles.forEach(p => { passNets.add(p.a); passNets.add(p.b); }));
+  // prvky podle sítě (bez přístrojů v rozvaděči)
+  const at = new Map();
+  for (const it of doc.items) { const d = ES.getDef(it.type); if (PASS.has(d.kind) || d.kind === 'supply' || !d.terms || !d.terms.length || ES.WIRE.has(it.type)) continue; d.terms.forEach((_, ti) => { const n = N(it, ti); if (n === undefined) return; if (!at.has(n)) at.set(n, []); at.get(n).push([it, ti]); }); }
+  const isNPE = n => { const p = potOf(n); return p === 'N' || p === 'PE'; };
+  const termLab = (it, ti) => String(it.t[2 + ti] || (ES.getDef(it.type).labels || [])[ti] || '').trim().toUpperCase();
+  const loadsFrom = starts => {
+    const seen = new Set(), loads = new Set(), q = starts.filter(n => n !== undefined);
+    q.forEach(n => seen.add(n));
+    while (q.length) {
+      const n = q.shift();
+      for (const [it, ti] of at.get(n) || []) {
+        const d = ES.getDef(it.type);
+        if (loadKind(d)) { loads.add(it); continue; }
+        (d.terms || []).forEach((_, tj) => { if (tj === ti) return; const lab = termLab(it, tj); if (/^(N|PE|N′|N')$/.test(lab)) return; const m = N(it, tj); if (m === undefined || seen.has(m) || passNets.has(m) || isNPE(m)) return; seen.add(m); q.push(m); });
+      }
+    }
+    return [...loads];
+  };
+  const pos = it => { const p = real && doc.real.pos ? doc.real.pos[it.uid] : null; return p ? [p[0], p[1]] : [it.n[8], it.n[9]]; };
+  const order = (a, b) => { const pa = pos(a.it), pb = pos(b.it), ra = Math.round(pa[1] / (real ? 120 : 40)), rb = Math.round(pb[1] / (real ? 120 : 40)); return ra - rb || pa[0] - pb[0]; };
+  const d = empty(); d.sup.ph = ph3 ? 3 : 1;
+  if (prev) { d.name = prev.name; d.title = prev.title; Object.assign(d.sup, prev.sup, { ph: d.sup.ph }); d.mainSw = prev.mainSw; }
+  const notes = [];
+  // hlavní přístroje = mají za sebou další přístroje
+  const mains = devs.filter(D => D.kids.length).sort((a, b) => anc(a).length - anc(b).length);
+  const mainBr = mains.find(D => D.kind === 'breaker' || D.kind === 'fuse'); if (mainBr) { d.sup.mainIn = mainBr.info.In; if (mainBr.info.ch && mainBr.info.ch !== 'M') d.sup.mainCh = mainBr.info.ch; }
+  const mainSw = mains.find(D => D.kind === 'mswitch'); if (mainSw) d.mainSw = mainSw.info.In;
+  d.sup.meter = devs.some(D => D.kind === 'emeter' || D.kind === 'emeter3');
+  // obvody = koncové jističe / pojistky / motorové spouštěče
+  const leaves = devs.filter(D => !D.kids.length && (D.kind === 'breaker' || D.kind === 'fuse' || D.kind === 'mstarter')).sort(order);
+  const prevC = new Map(), prevG = new Map(); if (prev) for (const g of prev.groups) { if (g.ref) prevG.set(ES.norm(g.ref), g); for (const c of g.circs) if (c.ref) prevC.set(ES.norm(c.ref), c); }
+  const groups = new Map(), noRcd = { id: nid(), rcd: null, circs: [] };
+  const rcds = devs.filter(D => D.kind === 'rcd').sort(order);
+  for (const R of rcds) { const o = R.info, pg = prevG.get(ES.norm(R.it.t[0])); groups.set(R, { id: pg ? pg.id : nid(), ref: R.it.t[0] || '', rcd: { In: o.In, idn: o.idn, poles: R.d.n >= 4 ? 4 : 2, typ: o.typ }, circs: [] }); }
+  let fresh = [];
+  for (const B of leaves) {
+    const o = B.info, phasePoles = B.poles.map(p => ({ p, pot: potOf(p.a) })).filter(x => x.pot !== 'N' && x.pot !== 'PE');
+    const loads = loadsFrom(phasePoles.map(x => x.p.b));
+    const kinds = loads.map(it => loadKind(ES.getDef(it.type)));
+    let kind = ['cee', 'stove', 'motor', 'boiler', 'socket', 'light'].find(k => kinds.includes(k)) || (loads.length ? 'other' : null);
+    const popis = o.popis, low = popis.toLowerCase();
+    if (kind === 'socket' || !kind) { if (/koupel/.test(low)) kind = 'bath'; else if (/venk|zahrad|teras/.test(low)) kind = 'outdoor'; else if (/prač|myčk|suš/.test(low)) kind = 'wash'; }
+    const pc = prevC.get(ES.norm(B.it.t[0]));
+    if (!kind) kind = pc ? pc.kind : 'other';
+    const cnt = k => kinds.filter(x => x === k).length;
+    const auto = loads.length ? (cnt('socket') ? 'Zásuvky (' + cnt('socket') + '×)' : cnt('light') ? 'Světla (' + cnt('light') + '×)' : loads.map(it => (it.t[0] || ES.getDef(it.type).name)).slice(0, 2).join(', ')) : (KINDS[kind] || KINDS.other).n;
+    const P = loads.length ? loads.reduce((s, it) => s + loadP(it), 0) : pc ? pc.P : (KINDS[kind] || KINDS.other).P;
+    const c = newCirc(kind, popis || (pc && pc.name) || auto, P);
+    if (pc) { for (const k of ['id', 'cabType', 'cs', 'len', 'method', 'cos']) c[k] = pc[k]; } else fresh.push(c);
+    c.ref = B.it.t[0] || ''; c.In = o.In; c.ch = o.ch === 'M' ? 'C' : (B.kind === 'fuse' ? 'gG' : o.ch || 'B');
+    const pots = phasePoles.map(x => x.pot).filter(Boolean);
+    c.ph = phasePoles.length >= 3 && ph3 ? '3f' : (pots[0] && /^L[123]$/.test(pots[0]) ? pots[0] : 'L1');
+    if (!loads.length) notes.push('Jistič ' + (c.ref || '?') + ' nemá připojený spotřebič.');
+    if (!pots.length) notes.push('Jistič ' + (c.ref || '?') + ' není připojený k přívodu.');
+    const R = anc(B).find(x => x.kind === 'rcd');
+    (R ? groups.get(R) : noRcd).circs.push(c);
+  }
+  d.groups = [...groups.values()].filter(g => g.circs.length || true);
+  if (noRcd.circs.length) d.groups.push(noRcd);
+  for (const c of fresh) pickCable(d, c);
+  return { dist: d, real, circs: leaves.length, groups: d.groups.length, notes };
+}
+// popisy a jmenovité hodnoty z rozvaděče zpět k přístrojům ve schématu / realitě
+function syncToDoc(doc) {
+  const d = doc.dist; if (!d) return 0; let n = 0;
+  const byName = new Map(); for (const it of doc.items) { const k = ES.getDef(it.type).kind; if (RATED.has(k) || k === 'mstarter') { const nm = ES.norm(it.t[0]); if (nm) { if (!byName.has(nm)) byName.set(nm, []); byName.get(nm).push(it); } } }
+  const upd = (it, ch) => { const P = props(it), before = it.t[1]; Object.assign(P, ch); setProps(it, P); if (it.t[1] !== before) n++; };
+  for (const g of d.groups) {
+    if (g.ref && g.rcd) for (const it of byName.get(ES.norm(g.ref)) || []) if (ES.getDef(it.type).kind === 'rcd') upd(it, { In: g.rcd.In, idn: g.rcd.idn, typ: g.rcd.typ });
+    for (const c of g.circs) if (c.ref) for (const it of byName.get(ES.norm(c.ref)) || []) {
+      const k = ES.getDef(it.type).kind;
+      if (k === 'breaker') upd(it, { r: (c.ch === 'gG' ? 'B' : c.ch) + c.In, p: c.name });
+      else if (k === 'fuse') upd(it, { In: c.In, p: c.name });
+      else if (k === 'mstarter') upd(it, { p: c.name });
+    }
+  }
+  return n;
+}
+// štítky pro popis rozvaděče (tisk 1 : 1, modul 17,5 mm)
+function labels(d) {
+  const L = [], ph3 = d.sup.ph === 3;
+  L.push({ m: ph3 ? 3 : 2, a: '-Q0', b: (d.mainSw || d.sup.mainIn) + ' A', c: 'Hlavní vypínač' });
+  if (d.sup.spd) L.push({ m: ph3 ? 4 : 2, a: '-FV1', b: 'SPD ' + d.sup.spd, c: 'Přepěťová ochrana' });
+  let no = 0;
+  for (const g of d.groups) {
+    if (g.rcd) L.push({ m: g.rcd.poles, a: g.ref || '-FI' + rcdNo(d, g), b: g.rcd.In + ' A / ' + g.rcd.idn + ' mA, typ ' + g.rcd.typ, c: 'Proudový chránič', rcd: true });
+    for (const c of g.circs) { no++; L.push({ m: c.ph === '3f' ? 3 : 1, a: c.ref || '-FA' + no, b: c.ch + c.In, c: c.name, no }); }
+  }
+  return L;
+}
+
 // ------------------------------------------------------------ uložení
 function toFile(d) { return d; }
 function fromFile(j) {
   const d = Object.assign(empty(), j || {}); d.sup = Object.assign(empty().sup, (j && j.sup) || {});
-  d.groups = (d.groups || []).map(g => ({ id: g.id || nid(), rcd: g.rcd ? Object.assign(newRcd(d), g.rcd) : null, circs: (g.circs || []).map(c => Object.assign(newCirc(c.kind || 'other'), c)) }));
+  d.groups = (d.groups || []).map(g => ({ id: g.id || nid(), ref: g.ref || '', rcd: g.rcd ? Object.assign(newRcd(d), g.rcd) : null, circs: (g.circs || []).map(c => Object.assign(newCirc(c.kind || 'other'), c)) }));
   return d;
 }
 function hasData(d) { return !!(d && d.groups && d.groups.length); }
@@ -317,7 +474,7 @@ function draw(c, d, L, opt) {
       const x = G.cx, r = g.rcd, y0 = BY + 6, on = sel && sel.kind === 'group' && sel.id === g.id;
       if (on) { c.save(); c.fillStyle = 'rgba(10,102,232,.10)'; c.fillRect(G.x0 + 1, BY + 2, G.x1 - G.x0 - 2, G.sby - BY - 2); c.restore(); }
       c.lineWidth = 0.6; ln(c, x, BY, x, y0); rcdSym(c, x, y0); ln(c, x, y0 + 36, x, G.sby);
-      tx(c, '-FI' + rcdNo(d, g), x + 4, y0 + 6, 5.2, 'left', INK, true);
+      tx(c, g.ref || '-FI' + rcdNo(d, g), x + 4, y0 + 6, 5.2, 'left', INK, true);
       tx(c, r.In + '/' + fmt(r.idn / 1000, 3) + ' A', x + 4, y0 + 13, 4.6, 'left', MUTE);
       tx(c, r.poles + 'P, typ ' + r.typ, x + 4, y0 + 19.5, 4.6, 'left', MUTE);
       c.lineWidth = 1.1; ln(c, G.x0 + COLW / 2, G.sby, Math.max(G.x0 + COLW / 2, G.x0 + (g.circs.length - 0.5) * COLW), G.sby); c.lineWidth = 0.5;
@@ -334,7 +491,7 @@ function draw(c, d, L, opt) {
     c.lineWidth = 0.6;
     if (col.top === BY) { c.beginPath(); c.arc(x, BY, 1, 0, 7); c.fillStyle = INK; c.fill(); }
     ln(c, x, col.top, x, col.top + 8); contact(c, x, col.top + 8, 'x', true);
-    txv(c, '-FA' + r.no + '  ' + cc.ch + cc.In + '/' + (cc.ph === '3f' ? 3 : 1), x + 5, col.top + 32, 4.8, INK, true);
+    txv(c, (cc.ref || '-FA' + r.no) + '  ' + cc.ch + cc.In + '/' + (cc.ph === '3f' ? 3 : 1), x + 5, col.top + 32, 4.8, INK, true);
     ln(c, x, col.top + 32, x, L.CY); slashes(c, x, col.top + 50, cores(cc));
     txv(c, cableTxt(cc), x + 5, L.CY - 2, 4.2, MUTE, false, 40);
     consumer(c, k.sym, x, L.CY);
@@ -373,5 +530,5 @@ function draw(c, d, L, opt) {
   c.restore();
 }
 
-ES.Dist = { IN, CS, IZ, METHODS, KINDS, KIND_ORDER, TEMPLATES, ROWS, empty, newRcd, newGroup, newCirc, allCircs, calc, design, balance, template, toFile, fromFile, hasData, layout, hitTest, draw, cableTxt, cores, ibOf, izOf, dUof, rcdNo, fmt };
+ES.Dist = { props, setProps, devInfo, ratingText, FUSE_COL, fromDoc, syncToDoc, labels, pickCable, loadKind, IN, CS, IZ, METHODS, KINDS, KIND_ORDER, TEMPLATES, ROWS, empty, newRcd, newGroup, newCirc, allCircs, calc, design, balance, template, toFile, fromFile, hasData, layout, hitTest, draw, cableTxt, cores, ibOf, izOf, dUof, rcdNo, fmt };
 })(typeof window !== "undefined" ? window : globalThis);

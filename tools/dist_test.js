@@ -25,4 +25,25 @@ for (const [k, n] of D.TEMPLATES) { const d = D.template(k), r = D.calc(d);
   ok(back.dist && D.allCircs(back.dist).length === D.allCircs(doc.dist).length && back.dist.groups[2].circs[1].kind === 'cee', 'rozvaděč přežije uložení do .cad (' + D.allCircs(back.dist).length + ' obvodů)'); }
 // 7) rozvržení a zásah myší
 { const d = D.template('byt'), L = D.layout(d), col = L.cols[2], h = D.hitTest(d, L, col.cx, L.TY + 5); ok(h && h.kind === 'circ' && h.id === col.c.id, 'klik do sloupce obvodu ho vybere'); }
+// 8) rozvaděč postavený v realitě → jednopólové schéma (přívod, vypínač, chránič, 2 jističe 1P, 1 jistič 3P)
+{ const doc = { items: [], trailer: ES.DEFAULT_TRAILER, real: ES.emptyReal() }, A = (code, name, t) => { const it = ES.newItem(code, 0, 0); it.t[0] = name; for (const k in (t || {})) it.t[k] = t[k]; doc.items.push(it); doc.real.pos[it.uid] = [doc.items.length * 30, 0]; return it; };
+  const W = (a, i, b, j) => doc.real.wires.push({ a: [a.uid, i], b: [b.uid, j], c: 'auto', p: [] });
+  const X = A(3007, '-X0'), Q = A(2004, '-Q0', { 1: 'In=40' }), FI = A(20006, '-FI1', { 1: 'In=40;idn=30;typ=A' }), F1 = A(6010, '-FA1', { 1: 'r=B16;p=Zásuvky kuchyň' }), F2 = A(6010, '-FA2', { 1: 'r=B10' }), F3 = A(6009, '-FA3', { 1: 'r=B16' });
+  const S1 = A(20110, '-XS1'), S2 = A(20110, '-XS2'), E1 = A(20111, '-E1'), SP = A(20133, '-E2');
+  [0, 1, 2].forEach(i => W(X, i, Q, i)); [0, 1, 2].forEach(i => W(Q, i + 3, FI, i)); W(X, 3, FI, 3);
+  W(FI, 4, F1, 0); W(FI, 5, F2, 0); [0, 1, 2].forEach(i => W(Q, i + 3, F3, i));
+  W(F1, 1, S1, 0); W(S1, 0, S2, 0); W(FI, 7, S1, 1); W(S1, 1, S2, 1); W(X, 4, S1, 2);
+  W(F2, 1, E1, 0); W(FI, 7, E1, 1); W(X, 4, E1, 2);
+  [0, 1, 2].forEach(i => W(F3, i + 3, SP, i)); W(X, 3, SP, 3); W(X, 4, SP, 4);
+  const r = D.fromDoc(doc, null), d = r.dist, cs = D.allCircs(d), by = n => cs.find(c => c.ref === n);
+  ok(r.real && r.circs === 3 && d.sup.ph === 3 && d.mainSw === 40, 'z reality: 3 obvody, 3f přívod, vypínač 40 A (' + r.notes.join(' ') + ')');
+  ok(by('-FA1') && by('-FA1').kind === 'socket' && by('-FA1').name === 'Zásuvky kuchyň' && by('-FA1').P === 2000 && by('-FA1').ph === 'L1', 'FA1: zásuvky 2×, popis, fáze L1 (' + JSON.stringify(by('-FA1') && [by('-FA1').kind, by('-FA1').name, by('-FA1').P, by('-FA1').ph]) + ')');
+  ok(by('-FA2') && by('-FA2').kind === 'light' && by('-FA2').In === 10 && by('-FA2').ph === 'L2', 'FA2: světlo, B10, L2');
+  ok(by('-FA3') && by('-FA3').kind === 'stove' && by('-FA3').ph === '3f', 'FA3: sporák 3f');
+  ok(d.groups.length === 2 && d.groups[0].ref === '-FI1' && d.groups[0].circs.length === 2 && d.groups[0].rcd.idn === 30 && !d.groups[1].rcd, 'chránič -FI1 se 2 obvody, sporák bez chrániče');
+  // úprava v rozvaděči se zapíše zpět k přístrojům
+  by('-FA2').name = 'Světla obývák'; by('-FA2').In = 6; D.syncToDoc(Object.assign(doc, { dist: d }));
+  ok(F2.t[1] === 'r=B6;p=Světla obývák' && F2.t[3] === '2', 'popis a jištění se zapíšou k jističi v realitě (' + F2.t[1] + '), popisy svorek zůstanou');
+  const back = ES.parseCad(ES.serializeCad(doc)); ok(back.items.find(i => i.t[0] === '-FA2').t[1] === 'r=B6;p=Světla obývák', 'hodnoty jističe přežijí uložení do .cad');
+  const r2 = D.fromDoc(doc, d); ok(D.allCircs(r2.dist).find(c => c.ref === '-FA2').name === 'Světla obývák', 'opakované převzetí zachová popisy'); }
 print(fails ? fails + ' CHYB' : 'VŠE OK');

@@ -221,6 +221,16 @@ jistič, kabel, průřez, délka, uložení). Jednopólové schéma se z něj kr
   chrániče, selektivita, nerovnoměrnost fází, soudobý proud proti hlavnímu jističi, přepěťová ochrana, síť TT.
 - Iz jsou orientační hodnoty (Cu, PVC 70 °C, 30 °C, bez přepočtu na seskupení). Výuková pomůcka, nenahrazuje projekt ani revizi.
 - Rozvaděč se ukládá do souboru `.cad` (za data reality a DPS), PNG a tisk exportují schéma na bílém papíře.
+- **Rozvaděč postavený v Realitě (nebo nakreslený ve Schématu):** tlačítko **⇢ Rozvaděč** (Realita, Schéma) nebo **⇠ Z reality**
+  (Rozvaděč) projde zapojení: přívod → hlavní jistič / vypínač → chrániče → jističe → spotřebiče za nimi (zásuvky, svítidla,
+  sporák, bojler, motory, i přes spínače a spojovací svorky). Zjistí fázi každého obvodu, druh a příkon spotřebičů a vytvoří
+  jednopólové schéma. Opakované převzetí zachová délky, průřezy a uložení kabelů.
+- **Jmenovité hodnoty a popisy u přístrojů:** jistič (charakteristika + In, popis obvodu), chránič (In, IΔn, typ), vypínač a
+  pojistka (In) – upravují se ve vlastnostech přístroje ve Schématu i v Realitě, zobrazují se na přístroji i u značky a úpravy
+  v záložce Rozvaděč se zapisují zpět. Uloženo v poli t[1], které CADe_SIMU nepoužívá.
+- **Štítky** – tisk popisových štítků 1 : 1 (modul 17,5 mm, řada 12 modulů).
+- Barvy: jističe se podle norem barevně neoznačují (ČSN EN 60898-1 předepisuje natištěnou charakteristiku a In, např. B16);
+  barevný terčík podle jmenovitého proudu mají pojistkové vložky D / D0 (ČSN EN 60269-3) – v Realitě se tak i kreslí.
 
 ## Kalkulačky
 Záložka **Kalkulačky** (⌘2, zpět na schéma ⌘1): Ohmův zákon a výkon, proud motoru a jištění, úbytek napětí
