@@ -62,5 +62,8 @@ if (ES.Real) { const d = D.template('rd'), doc = { items: [], trailer: ES.DEFAUL
   const grpRow = d.groups.filter(g => g.rcd).every(g => { const ys = new Set([g.ref, ...g.circs.map(c => c.ref)].map(r => doc.real.pos[doc.items.find(i => i.t[0] === r).uid][1])); return ys.size === 1; });
   ok(!doc.real.wires.length && kinds.every(k => ['breaker', 'rcd', 'mswitch', 'fuse'].includes(k)) && Object.values(rows).every(m => m <= 12) && grpRow,
     'návrh rozvaděče: ' + st.items + ' přístrojů na ' + Object.keys(rows).length + ' lištách (' + Object.values(rows).join(', ') + ' modulů), bez vodičů a spotřebičů, skupiny chráničů v jedné řadě');
-  ok(D.allCircs(d).every(c => doc.items.some(i => i.t[0] === c.ref && D.devInfo(i).popis === c.name)), 'jističe mají označení a popis obvodu z rozvaděče'); }
+  ok(D.allCircs(d).every(c => doc.items.some(i => i.t[0] === c.ref && D.devInfo(i).popis === c.name)), 'jističe mají označení a popis obvodu z rozvaděče');
+  const sc = ES.Real.scene(doc), onr = sc.devs.map(g => ES.Real.onRail(g, doc.real.rails));
+  ok(doc.real.rails.length === Object.keys(rows).length && onr.every(i => i >= 0), 'lišty DIN: ' + doc.real.rails.length + ', všechny přístroje na nich sedí');
+  const back = ES.parseCad(ES.serializeCad(doc)); ok(back.real.rails.length === doc.real.rails.length && back.real.rails[1].y === doc.real.rails[1].y, 'lišty přežijí uložení do .cad'); }
 print(fails ? fails + ' CHYB' : 'VŠE OK');

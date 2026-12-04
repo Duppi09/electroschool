@@ -232,6 +232,10 @@ jistič, kabel, průřez, délka, uložení). Jednopólové schéma se z něj kr
 - **⇢ Na lišty DIN** (opačný směr) – hlavní vypínač, chrániče a jističe z rozvaděče se rozmístí na lišty DIN v Realitě
   (řada 12 modulů, skupina chrániče pohromadě) s označením, jmenovitými hodnotami a popisy obvodů – bez vodičů a spotřebičů.
   Zapojení se dělá ručně; **⇢ Rozvaděč** pak z hotového zapojení znovu vytvoří jednopólové schéma.
+- **Lišty DIN v Realitě:** po převodu z rozvaděče se kreslí skutečné lišty (TS 35, řada 12 modulů). Modulární přístroje se
+  při přesunu (i při vložení z palety) magneticky přichytí na nejbližší lištu – středem na lištu, po modulech 18 mm k sousedům,
+  bez překrytí (obsazené místo → nejbližší volné). Při tažení se lišta zvýrazní s ryskami modulů. **+ Lišta DIN** přidá lištu,
+  klik na lištu = výběr, tažení = přesun i s přístroji, dvojklik = délka (6–24 modulů), ⌫ = smazat. Lišty se ukládají do `.cad`.
 - Barvy: jističe se podle norem barevně neoznačují (ČSN EN 60898-1 předepisuje natištěnou charakteristiku a In, např. B16);
   barevný terčík podle jmenovitého proudu mají pojistkové vložky D / D0 (ČSN EN 60269-3) – v Realitě se tak i kreslí.
 

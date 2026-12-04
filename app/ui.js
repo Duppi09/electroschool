@@ -938,7 +938,7 @@ function simToggle() {
 function setDoc(d, name, path, handle) {
   if (sim) simToggle();
   fileHandle = handle || null;
-  doc = d; if (!doc.real) doc.real = ES.emptyReal(); rsel = new Set(); rwsel = -1; rdraft = null; rcmp = null; rview.fitted = false; dview.fitted = false; dsel = null; psel = new Set(); ptsel = -1; pdraft = null; pview.fitted = false; fileName = name; filePath = path || null; dirty = false; ver++; sel = new Set(); undoStack = []; redoStack = [];
+  doc = d; if (!doc.real) doc.real = ES.emptyReal(); rsel = new Set(); rwsel = -1; rdraft = null; rcmp = null; rview.fitted = false; rrail = -1; dview.fitted = false; dsel = null; psel = new Set(); ptsel = -1; pdraft = null; pview.fitted = false; fileName = name; filePath = path || null; dirty = false; ver++; sel = new Set(); undoStack = []; redoStack = [];
   setTool({ kind: 'select' }); title(); if (mode === 'real') rFit(); else if (mode === 'pcb') { pScene(); pSyncBar(); pFit(); } else if (mode === 'dist') dFit(); else fit();
   const unk = new Set(doc.items.filter(i => ES.getDef(i.type).kind === 'unknown').map(i => i.type));
   if (unk.size) ask('<h2>Některé prvky nejsou podporované</h2><p>Schéma obsahuje typy prvků, které ElectroSchool zatím neumí (' + [...unk].join(', ') + '). Zobrazí se čárkovaným rámečkem, v simulaci se neuplatní a při uložení zůstanou zachované.</p>', [['ok', 'OK']]);
@@ -1016,6 +1016,7 @@ async function cmd(c) {
     case 'rcmp': rCompare(); return;
     case 'rnorm': rRecolor(); return;
     case 'rchk': rColorCheck(); return;
+    case 'rrail': rAddRail(12); return;
   }
   switch (c) {
     case 'new': if (await confirmDiscard()) setDoc({ items: [], trailer: ES.DEFAULT_TRAILER, real: ES.emptyReal() }, 'Bez názvu.cad'); view.s = 4; view.ox = 40; view.oy = 40; render(); break;
@@ -1152,6 +1153,7 @@ function toggleLast() {
 // Skutečné přístroje se svorkami; stejné prvky jako ve schématu, spojují se barevnými vodiči.
 const R = ES.Real;
 const rview = { s: 2.4, ox: 40, oy: 40, fitted: false };
+let rrail = -1; // vybraná lišta DIN v realitě
 let mode = 'schema', rtool = { kind: 'select' }, rsel = new Set(), rwsel = -1, rdraft = null, rdrag = null, rhover = null, rcmp = null, rsc = null;
 let wcol = 'auto', rbad = null;
 let wnorm = (() => { try { return localStorage.getItem('es.wnorm') || '60445'; } catch (e) { return '60445'; } })();
@@ -1181,7 +1183,9 @@ function rHit(x, y, devFirst) {
     const pts = (R.routes(doc, sc)[i]) || R.wirePts(A, B, w.p);
     for (let k = 1; k < pts.length; k++) if (segDist(x, y, pts[k - 1][0], pts[k - 1][1], pts[k][0], pts[k][1]) < tol) return { wire: i };
   }
-  return dev();
+  const d = dev(); if (d) return d;
+  const rl = (doc.real.rails || []).findIndex(q => x >= q.x && x <= q.x + q.w && Math.abs(y - q.y) <= R.RAIL_H / 2); if (rl >= 0) return { rail: rl };
+  return null;
 }
 function renderReal() {
   const dpr = window.devicePixelRatio || 1, W = cv.width / dpr, H = cv.height / dpr;
@@ -1193,7 +1197,7 @@ function renderReal() {
     const x0 = Math.floor(-rview.ox / rview.s / 10) * 10, y0 = Math.floor(-rview.oy / rview.s / 10) * 10, x1 = (W - rview.ox) / rview.s, y1 = (H - rview.oy) / rview.s, r = 0.5;
     ctx.fillStyle = dk ? '#4a4e55' : '#b9bdc4'; for (let x = x0; x <= x1; x += 10) for (let y = y0; y <= y1; y += 10) ctx.fillRect(x - r / 2, y - r / 2, r, r);
   }
-  R.drawScene(ctx, doc, sc, { sim, sel: rsel, wsel: rwsel, wbad: rbad, fast: !!(rdrag && rdrag.kind === 'move' && rdrag.moved) });
+  R.drawScene(ctx, doc, sc, { sim, sel: rsel, wsel: rwsel, wbad: rbad, fast: !!(rdrag && rdrag.kind === 'move' && rdrag.moved), railSel: rrail, railHot: rdrag && rdrag.kind === 'move' ? rdrag.rail : -1, marks: !!(rdrag && rdrag.kind === 'move' && rdrag.rail >= 0) });
   if (rcmp) for (const k of rcmp) { const t = sc.T.get(k); if (t) { ctx.strokeStyle = '#e53935'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(t.x, t.y, 4.6, 0, 7); ctx.stroke(); } }
   const ht = rhover && rhover.term;
   if (!sim && (rdraft || rtool.kind === 'wire')) for (const t of sc.T.values()) { ctx.strokeStyle = 'rgba(10,102,232,.45)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.arc(t.x, t.y, 3.9, 0, 7); ctx.stroke(); }
@@ -1237,13 +1241,14 @@ function rDown(e) {
   if (rdraft) { if (h && h.term) rFinish(h.term, true); else rdraft.p.push([Math.round(x * 2) / 2, Math.round(y * 2) / 2]); render(); return; }
   if (h && h.term) { rdraft = { from: h.term, p: [], down: [e.clientX, e.clientY] }; rsel = new Set(); rwsel = -1; render(); return; }
   if (rtool.kind === 'wire') return;
-  if (h && h.wire !== undefined) { rwsel = h.wire; rsel = new Set(); render(); return; }
+  if (h && h.wire !== undefined) { rwsel = h.wire; rsel = new Set(); rrail = -1; render(); return; }
   if (h && h.dev) {
     const u = h.dev.uid; rwsel = -1;
     if (e.shiftKey) { rsel.has(u) ? rsel.delete(u) : rsel.add(u); } else if (!rsel.has(u)) rsel = new Set([u]);
-    rdrag = { kind: 'move', lx: x, ly: y, moved: false }; render(); return;
+    rrail = -1; rdrag = { kind: 'move', lx: x, ly: y, moved: false, anchor: u, rail: -1 }; render(); return;
   }
-  rsel = new Set(); rwsel = -1; rdrag = { kind: 'pan', cx: e.clientX, cy: e.clientY }; render();
+  if (h && h.rail !== undefined) { rsel = new Set(); rwsel = -1; rrail = h.rail; rdrag = { kind: 'rail', lx: x, ly: y, moved: false }; render(); return; }
+  rsel = new Set(); rwsel = -1; rrail = -1; rdrag = { kind: 'pan', cx: e.clientX, cy: e.clientY }; render();
 }
 function rMove(e) {
   const [x, y] = rToWorld(e); rmouse.x = x; rmouse.y = y; rmouse.in = e.target === cv;
@@ -1251,11 +1256,25 @@ function rMove(e) {
   else if (rdrag && rdrag.kind === 'move') {
     const dx = Math.round(x - rdrag.lx), dy = Math.round(y - rdrag.ly);
     if (dx || dy) {
-      if (!rdrag.moved) { pushUndo(); rdrag.moved = true; }
-      for (const u of rsel) { const p = doc.real.pos[u]; if (p) { p[0] += dx; p[1] += dy; } }
+      if (!rdrag.moved) { pushUndo(); rdrag.moved = true; rdrag.raw = {}; for (const u of rsel) { const p = doc.real.pos[u]; if (p) rdrag.raw[u] = p.slice(); } }
+      for (const u in rdrag.raw) { rdrag.raw[u][0] += dx; rdrag.raw[u][1] += dy; }
+      const a0 = (doc.real.pos[rdrag.anchor] || [0, 0]).slice();
+      // magnetické přichycení na lištu DIN a zarovnání po modulech
+      const sn = rSnapRail(rdrag);
+      rdrag.rail = sn ? sn.rail : -1;
+      for (const u in rdrag.raw) { const p = doc.real.pos[u]; if (!p) continue; const q = sn && sn.pos.get(+u); if (q) { p[0] = q[0]; p[1] = q[1]; } else { p[0] = rdrag.raw[u][0] + (sn ? sn.dx : 0); p[1] = rdrag.raw[u][1] + (sn ? sn.dy : 0); } }
+      const a1 = doc.real.pos[rdrag.anchor] || a0, mx = a1[0] - a0[0], my = a1[1] - a0[1];
       // lomy vodičů mezi přesouvanými přístroji jdou s nimi
       const owner = new Map(); for (const g of rsc.devs) for (const it of g.items) owner.set(it.uid, g.uid);
-      for (const w of doc.real.wires) if (w.p && w.p.length && rsel.has(owner.get(w.a[0])) && rsel.has(owner.get(w.b[0]))) for (const q of w.p) { q[0] += dx; q[1] += dy; }
+      if (mx || my) for (const w of doc.real.wires) if (w.p && w.p.length && rsel.has(owner.get(w.a[0])) && rsel.has(owner.get(w.b[0]))) for (const q of w.p) { q[0] += mx; q[1] += my; }
+      rdrag.lx += dx; rdrag.ly += dy; ver++;
+    }
+  }
+  else if (rdrag && rdrag.kind === 'rail') { // lišta se posouvá i s přístroji, které na ní sedí
+    const dx = Math.round(x - rdrag.lx), dy = Math.round(y - rdrag.ly), q = doc.real.rails[rrail];
+    if (q && (dx || dy)) {
+      if (!rdrag.moved) { pushUndo(); rdrag.moved = true; rdrag.on = rsc.devs.filter(g => R.onRail(g, doc.real.rails) === rrail).map(g => g.uid); }
+      q.x += dx; q.y += dy; for (const u of rdrag.on) { const p = doc.real.pos[u]; if (p) { p[0] += dx; p[1] += dy; } }
       rdrag.lx += dx; rdrag.ly += dy; ver++;
     }
   }
@@ -1275,8 +1294,44 @@ function rUp(e) {
   }
   if (!rdrag) return;
   const d = rdrag; rdrag = null; cv.style.cursor = rtool.kind === 'select' ? 'default' : 'crosshair';
-  if (d.kind === 'move' && d.moved) touch();
+  if ((d.kind === 'move' || d.kind === 'rail') && d.moved) touch();
   render();
+}
+// Přichycení přesouvaných modulárních přístrojů na nejbližší lištu DIN: střed přístroje na střed lišty,
+// x po modulech 18 mm od začátku lišty, bez překrytí s přístroji, které už na liště sedí (najde nejbližší volné místo).
+function rSnapRail(d) {
+  const rails = doc.real.rails || []; if (!rails.length) return null;
+  const byU = new Map(rsc.devs.map(g => [g.uid, g])), A = byU.get(d.anchor); if (!A || !R.DIN.has(A.type) || !d.raw[d.anchor]) return null;
+  const ra = d.raw[d.anchor], cy = ra[1] + A.h / 2, cx = ra[0] + A.w / 2;
+  let best = -1, bd = 1e9;
+  rails.forEach((q, i) => { const dy = Math.abs(q.y - cy); if (dy < 30 && cx > q.x - 20 && cx < q.x + q.w + 20 && dy < bd) { bd = dy; best = i; } });
+  if (best < 0) return null;
+  const q = rails[best], x0 = q.x + R.RAIL_M, n = Math.round((q.w - 2 * R.RAIL_M) / R.MODW);
+  const movers = [...rsel].map(u => byU.get(u)).filter(g => g && R.DIN.has(g.type) && d.raw[g.uid]);
+  const rel = movers.map(g => [g, Math.round((d.raw[g.uid][0] - ra[0]) / R.MODW), Math.round(g.w / R.MODW)]);
+  const lo = Math.min(...rel.map(r => r[1])), hi = Math.max(...rel.map(r => r[1] + r[2]));
+  const busy = rsc.devs.filter(g => !rsel.has(g.uid) && R.onRail(g, rails) === best).map(g => [Math.round((g.x - x0) / R.MODW), Math.round((g.x - x0 + g.w) / R.MODW)]);
+  const free = s => s + lo >= 0 && s + hi <= n && rel.every(([, o, m]) => busy.every(([a, b]) => s + o + m <= a || s + o >= b));
+  const want = Math.round((ra[0] - x0) / R.MODW);
+  for (let k = 0; k <= n; k++) for (const s of k ? [want + k, want - k] : [want]) if (free(s)) {
+    const pos = new Map(); for (const [g, o] of rel) pos.set(g.uid, [x0 + (s + o) * R.MODW, q.y - g.h / 2]);
+    const pa = pos.get(A.uid); return { rail: best, pos, dx: pa[0] - ra[0], dy: pa[1] - ra[1] };
+  }
+  return null;
+}
+function rAddRail(mods) {
+  const rs = doc.real.rails || (doc.real.rails = []); pushUndo();
+  const last = rs.length ? rs.reduce((a, b) => (b.y > a.y ? b : a)) : null;
+  let x = last ? last.x : 0, y = last ? last.y + 130 : 44;
+  if (!last) { const sc = rScene(); if (sc.devs.length) { y = Math.max(...sc.devs.map(g => g.y + g.h)) + 80; x = Math.min(...sc.devs.map(g => g.x)); } }
+  rs.push({ x, y, w: (mods || 12) * R.MODW + 2 * R.RAIL_M }); rrail = rs.length - 1; touch(); render();
+  hint('Přidána lišta DIN (' + (mods || 12) + ' modulů). Přístroje se na ni při přesunu přichytí; lištu přesunete tažením, dvojklik = délka, ⌫ = smazat.');
+}
+async function rEditRail(i) {
+  const q = doc.real.rails[i]; if (!q) return; const n = Math.round((q.w - 2 * R.RAIL_M) / R.MODW);
+  const r = await ask('<h2>Lišta DIN</h2><label>Délka (moduly 17,5 mm)<select name="m">' + [6, 8, 12, 13, 14, 18, 24].map(v => '<option value="' + v + '"' + (v === n ? ' selected' : '') + '>' + v + ' modulů</option>').join('') + '</select></label><p>Přístroje, které by se na kratší lištu nevešly, z ní spadnou (zůstanou na místě).</p>', [['del', 'Smazat lištu'], ['no', 'Zrušit'], ['ok', 'OK']]);
+  if (r === 'del') { pushUndo(); doc.real.rails.splice(i, 1); rrail = -1; touch(); render(); return; }
+  if (r !== 'ok') return; const v = Object.fromEntries(new FormData(form)); pushUndo(); q.w = (+v.m || 12) * R.MODW + 2 * R.RAIL_M; touch(); render();
 }
 function rFinish(t, cont) {
   const f = rdraft.from, p = rdraft.p; rdraft = null;
@@ -1299,6 +1354,7 @@ function rKey(e, k, mod) {
 function rDelete() {
   if (sim) return;
   if (rwsel >= 0) { pushUndo(); doc.real.wires.splice(rwsel, 1); rwsel = -1; touch(); render(); return; }
+  if (rrail >= 0 && !rsel.size) { pushUndo(); doc.real.rails.splice(rrail, 1); rrail = -1; touch(); render(); return; }
   if (!rsel.size) return;
   pushUndo();
   const gone = new Set(); for (const g of rScene().devs) if (rsel.has(g.uid)) for (const it of g.items) gone.add(it.uid);
@@ -1321,6 +1377,8 @@ function rPlace(types, x, y, onto) {
   if (!adopt) {
     const g = R.devices({ items, real: doc.real })[0];
     if (g) { const L = R.layout(g); if (!doc.real.pos[g.uid] && !R.devices(doc).some(o => o.uid !== g.uid && o.items.includes(g.main))) doc.real.pos[g.uid] = [Math.round(x - L.w / 2), Math.round(y - L.h / 2)]; }
+    // vložený modulární přístroj se přichytí na lištu DIN, je-li blízko
+    if (g && doc.real.pos[g.uid] && (doc.real.rails || []).length) { ver++; rsc = rScene(); const keep = rsel; rsel = new Set([g.uid]); const sn = rSnapRail({ anchor: g.uid, raw: { [g.uid]: doc.real.pos[g.uid].slice() } }); rsel = keep; const q = sn && sn.pos.get(g.uid); if (q) doc.real.pos[g.uid] = q; }
   }
   rcmp = null; touch(); render();
   hint(adopt ? 'Kontakt přidán k přístroji ' + name + '.' : (name ? name + ' vložen – ve schématu je na volném místě.' : 'Přístroj vložen.'));
@@ -1373,6 +1431,7 @@ function rDbl(e) {
   const [x, y] = rToWorld(e), h = rHit(x, y);
   if (rdraft) { rdraft = null; render(); return; }
   if (h && h.wire !== undefined) rEditWire(h.wire);
+  else if (h && h.rail !== undefined) { rrail = h.rail; render(); rEditRail(h.rail); }
   else if (h && (h.dev || h.term)) { const g = h.dev || h.term.g; rsel = new Set([g.uid]); render(); rEditDevice(g); }
 }
 function rProbe() {

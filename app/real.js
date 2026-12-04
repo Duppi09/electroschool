@@ -705,19 +705,29 @@ function stateOf(g, sim, col) {
   return S;
 }
 
-// lišta DIN za modulárními přístroji
-function drawRails(c, devs) {
-  for (const g of devs) if (DIN.has(g.type)) {
-    const y = g.y + g.h / 2 - 17.5;
-    const gr = c.createLinearGradient(0, y, 0, y + 35); gr.addColorStop(0, '#e9ebee'); gr.addColorStop(0.15, '#b9bdc4'); gr.addColorStop(0.85, '#b9bdc4'); gr.addColorStop(1, '#8d929a');
-    c.fillStyle = gr; c.fillRect(g.x - 4, y, g.w + 8, 35);
-    c.fillStyle = '#7e838b'; for (let x = g.x - 2; x < g.x + g.w + 2; x += 25) { rr(c, x, y + 15, 12, 5, 2.5); c.fill(); }
-  }
+// lišta DIN (TS 35) – samostatné lišty z rozvaděče (doc.real.rails: střed lišty y, začátek x, délka w);
+// modulární přístroj, který na žádné liště nesedí, dostane kousek lišty za sebou
+const RAIL_H = 35, MODW = 18, RAIL_M = 10;
+function railPaint(c, x, y, w, hot) {
+  const gr = c.createLinearGradient(0, y, 0, y + RAIL_H); gr.addColorStop(0, '#e9ebee'); gr.addColorStop(0.15, '#b9bdc4'); gr.addColorStop(0.85, '#b9bdc4'); gr.addColorStop(1, '#8d929a');
+  c.fillStyle = gr; c.fillRect(x, y, w, RAIL_H);
+  c.fillStyle = '#7e838b'; for (let xx = x + 2; xx < x + w - 10; xx += 25) { rr(c, xx, y + 15, 12, 5, 2.5); c.fill(); }
+  c.strokeStyle = '#6f747c'; c.lineWidth = 0.35; c.strokeRect(x, y, w, RAIL_H);
+  if (hot) { c.save(); c.strokeStyle = '#0a66e8'; c.lineWidth = 1.2; c.setLineDash(hot === 'sel' ? [2.5, 1.6] : []); c.strokeRect(x - 1.5, y - 1.5, w + 3, RAIL_H + 3); c.restore(); }
+}
+function onRail(g, rails) { const cy = g.y + g.h / 2; return (rails || []).findIndex(q => Math.abs(q.y - cy) < 1.01 && g.x >= q.x - 0.5 && g.x + g.w <= q.x + q.w + 0.5); }
+function drawRails(c, devs, rails, opt) {
+  opt = opt || {};
+  (rails || []).forEach((q, i) => {
+    railPaint(c, q.x, q.y - RAIL_H / 2, q.w, i === opt.railSel ? 'sel' : i === opt.railHot ? 'hot' : null);
+    if (opt.marks) { c.fillStyle = 'rgba(10,102,232,.55)'; for (let k = 0, n = Math.round((q.w - 2 * RAIL_M) / MODW); k <= n; k++) c.fillRect(q.x + RAIL_M + k * MODW - 0.25, q.y - RAIL_H / 2 - 3, 0.5, 2.4); }
+  });
+  for (const g of devs) if (DIN.has(g.type) && onRail(g, rails) < 0) railPaint(c, g.x - 4, g.y + g.h / 2 - RAIL_H / 2, g.w + 8);
 }
 
 function drawScene(c, doc, sc, opt) {
   const r = doc.real, sim = opt.sim;
-  drawRails(c, sc.devs);
+  drawRails(c, sc.devs, r.rails, opt);
   for (const g of sc.devs) {
     drawDevice(c, g, stateOf(g, sim, r.col[g.uid]));
     if (opt.sel && opt.sel.has(g.uid)) { c.strokeStyle = '#0a66e8'; c.lineWidth = 0.9; c.setLineDash([2, 1.4]); rr(c, g.x - 2, g.y - 2, g.w + 4, g.h + 4, 3); c.stroke(); c.setLineDash([]); }
@@ -1038,5 +1048,5 @@ function colorCheck(doc, std) {
   return bad;
 }
 
-ES.Real = { rerouteSchema, routeLinks, NORMS, normColor, colorCheck, wireFunc, WCOL, WNAME, PRESETS, devices, famOf, layout, scene, wirePts, routes, drawWire, drawDevice, drawScene, stateOf, termName, wiresFromSchema, compare, schemaFromReal, placeInSchema, presetDevice, isReal, colorFor };
+ES.Real = { DIN, onRail, RAIL_H, MODW, RAIL_M, rerouteSchema, routeLinks, NORMS, normColor, colorCheck, wireFunc, WCOL, WNAME, PRESETS, devices, famOf, layout, scene, wirePts, routes, drawWire, drawDevice, drawScene, stateOf, termName, wiresFromSchema, compare, schemaFromReal, placeInSchema, presetDevice, isReal, colorFor };
 })(typeof window !== 'undefined' ? window : globalThis);

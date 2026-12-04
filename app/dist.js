@@ -381,6 +381,7 @@ function toDoc(doc, d, mode, opt) {
     for (const it of doc.items) { const b = ES.bboxOf ? ES.bboxOf(it) : null; sx = Math.max(sx, b ? b[2] : it.n[8]); }
     sx = Math.ceil((sx + 30) / 3) * 3;
     for (const k in doc.real.pos) rx = Math.max(rx, doc.real.pos[k][0] + 160);
+    for (const q of doc.real.rails || []) rx = Math.max(rx, q.x + q.w + 40);
   }
   const items = [], conn = [], rpos = {};
   const add = (code, name, x, y, extra) => { const it = ES.newItem(code, sx + x, y); it.t[0] = name; if (extra) extra(it); items.push(it); return it; };
@@ -453,21 +454,24 @@ function toDoc(doc, d, mode, opt) {
   let rxx = rx; for (const it of realRows[0]) { rpos[it.uid] = [rxx, kindOf(it) === 'supply' ? 20 : 0]; rxx += wOf(it) + 14; }
   // lišty DIN: řada 12 modulů (17,5 mm, v realitě 18 mm), skupina chrániče se nedělí, pokud se vejde do jedné řady
   const MOD = 18, ROWM = 12, PITCH = 130, mods = it => Math.round(wOf(it) / MOD);
+  // každá řada = jedna lišta DIN (TS 35); přístroje sedí středem na liště, zarovnané po modulech
+  const RM = 10, hOf = it => kindOf(it) === 'fuse' ? 82 : 88, rails = [];
   let ry = full ? 150 : 0, used = 0;
+  const railAt = y => { const cy = y + 44; if (!rails.some(q => q.y === cy)) rails.push({ x: rx, y: cy, w: ROWM * MOD + 2 * RM }); return cy; };
   for (const b of blocks.filter(b => b.length)) {
     const need = b.reduce((n, it) => n + mods(it), 0);
     if (used && used + need > ROWM && need <= ROWM) { ry += PITCH; used = 0; }
-    for (const it of b) { const m = mods(it); if (used + m > ROWM && used) { ry += PITCH; used = 0; } rpos[it.uid] = [rx + used * MOD, ry]; used += m; }
+    for (const it of b) { const m = mods(it); if (used + m > ROWM && used) { ry += PITCH; used = 0; } const cy = railAt(ry); rpos[it.uid] = [rx + RM + used * MOD, cy - hOf(it) / 2]; used += m; }
   }
   let lx = rx, ly = ry + 220, rowH = 0;
   for (const it of loadsRow) { const w = wOf(it); if (lx + w > rx + 900 && lx > rx) { lx = rx; ly += rowH + 40; rowH = 0; } rpos[it.uid] = [lx, ly]; lx += w + 22; rowH = Math.max(rowH, 100); }
-  doc.items.push(...items); Object.assign(doc.real.pos, rpos);
+  doc.items.push(...items); Object.assign(doc.real.pos, rpos); doc.real.rails = (doc.real.rails || []).concat(rails);
   for (const [a, ti, b, tj, pot] of conn) doc.real.wires.push({ a: [a.uid, ti], b: [b.uid, tj], c: WIRE_COL[pot] || WIRE_COL.L1, p: [] });
   // --- schéma: vodiče podle stejných spojení, přetrasované bez překryvů
   const TY = { N: 4009, PE: 4010 };
   const join = conn.map(([a, ti, b, tj, pot]) => [ES.termsOf(a)[ti], ES.termsOf(b)[tj], TY[pot] || 4000]);
   const rr = full ? R.rerouteSchema(doc, join) : null;
-  return { full, items: items.length, wires: conn.length, schemaWires: rr && rr.wires, failed: rr && rr.failed, spd: !!d.sup.spd };
+  return { full, rails: rails.length, items: items.length, wires: conn.length, schemaWires: rr && rr.wires, failed: rr && rr.failed, spd: !!d.sup.spd };
 }
 
 // ------------------------------------------------------------ uložení

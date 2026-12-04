@@ -264,18 +264,20 @@ const REAL_TAG = '\r\n#ELEKTROSIMU-REALITA#';
 const PCB_TAG = '\r\n#ELECTROSCHOOL-DPS#';
 const ENDS_TAG = '\r\n#ELECTROSCHOOL-VODIC-JEN-KONCE#';
 const DIST_TAG = '\r\n#ELECTROSCHOOL-ROZVADEC#';
-function emptyReal() { return { pos: {}, col: {}, wires: [] }; }
+function emptyReal() { return { pos: {}, col: {}, wires: [], rails: [] }; }
 function realFromFile(j, items) {
   const r = emptyReal(), U = i => items[i] && items[i].uid;
   for (const k in j.pos || {}) if (U(+k)) r.pos[U(+k)] = j.pos[k];
   for (const k in j.col || {}) if (U(+k)) r.col[U(+k)] = j.col[k];
   for (const w of j.wires || []) if (U(w.a[0]) && U(w.b[0])) r.wires.push({ a: [U(w.a[0]), w.a[1]], b: [U(w.b[0]), w.b[1]], c: w.c, p: w.p || [] });
+  r.rails = (j.rails || []).filter(q => q && isFinite(q.x) && isFinite(q.y) && q.w > 0).map(q => ({ x: +q.x, y: +q.y, w: +q.w }));
   return r;
 }
 function realToFile(r, items) {
   const ix = new Map(items.map((it, i) => [it.uid, i])), j = { v: 1, pos: {}, col: {}, wires: [] };
   for (const k in r.pos) if (ix.has(+k)) j.pos[ix.get(+k)] = r.pos[k].map(v => Math.round(v * 10) / 10);
   for (const k in r.col) if (ix.has(+k)) j.col[ix.get(+k)] = r.col[k];
+  if (r.rails && r.rails.length) j.rails = r.rails.map(q => ({ x: Math.round(q.x * 10) / 10, y: Math.round(q.y * 10) / 10, w: Math.round(q.w * 10) / 10 }));
   for (const w of r.wires) if (ix.has(w.a[0]) && ix.has(w.b[0])) j.wires.push({ a: [ix.get(w.a[0]), w.a[1]], b: [ix.get(w.b[0]), w.b[1]], c: w.c, p: (w.p || []).map(q => q.map(v => Math.round(v * 10) / 10)) });
   return j;
 }
@@ -299,7 +301,7 @@ function serializeCad(doc) {
   }
   out += (doc.trailer || DEFAULT_TRAILER) + ENDS_TAG;
   const r = doc.real;
-  if (r && (r.wires.length || Object.keys(r.pos).length || Object.keys(r.col).length)) out += REAL_TAG + JSON.stringify(realToFile(r, items));
+  if (r && (r.wires.length || Object.keys(r.pos).length || Object.keys(r.col).length || (r.rails && r.rails.length))) out += REAL_TAG + JSON.stringify(realToFile(r, items));
   if (doc.pcb && root.ES && root.ES.PCB && root.ES.PCB.hasData(doc.pcb)) out += PCB_TAG + JSON.stringify(root.ES.PCB.toFile(doc.pcb, items));
   if (doc.dist && doc.dist.groups && doc.dist.groups.length) out += DIST_TAG + JSON.stringify(doc.dist);
   return out;
