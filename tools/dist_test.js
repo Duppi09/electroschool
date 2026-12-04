@@ -48,11 +48,19 @@ for (const [k, n] of D.TEMPLATES) { const d = D.template(k), r = D.calc(d);
   const r2 = D.fromDoc(doc, d); ok(D.allCircs(r2.dist).find(c => c.ref === '-FA2').name === 'Světla obývák', 'opakované převzetí zachová popisy'); }
 // 9) opačný směr: rozvaděč → přístroje do reality a schématu; zpětné převzetí dá totéž, schéma odpovídá realitě
 if (ES.Real) for (const key of ['byt', 'rd', 'chata']) {
-  const d = D.template(key), doc = { items: [], trailer: ES.DEFAULT_TRAILER, real: ES.emptyReal() }, st = D.toDoc(doc, d, 'replace');
+  const d = D.template(key), doc = { items: [], trailer: ES.DEFAULT_TRAILER, real: ES.emptyReal() }, st = D.toDoc(doc, d, 'replace', { full: true });
   const back = D.fromDoc(doc, null), a = D.allCircs(d), b = D.allCircs(back.dist);
   const same = a.length === b.length && a.every(c => { const x = b.find(y => y.ref === c.ref); return x && x.ph === c.ph && x.In === c.In && x.ch === c.ch && x.name === c.name && (x.kind === c.kind || (c.kind === 'heat' && x.kind === 'boiler') || (c.kind === 'heat' && x.kind === 'stove')); });
   ok(same && back.dist.groups.filter(g => g.rcd).length === d.groups.filter(g => g.rcd).length, 'šablona ' + key + ' → realita (' + st.items + ' přístrojů, ' + st.wires + ' vodičů) → zpět: obvody, fáze a jištění souhlasí' + (same ? '' : ' ' + JSON.stringify(a.map(c => [c.ref, c.kind, c.ph, c.In])) + ' vs ' + JSON.stringify(b.map(c => [c.ref, c.kind, c.ph, c.In]))) + (back.notes.length ? ' – ' + back.notes.join(' ') : ''));
   const cmp = ES.Real.compare(doc); ok(!cmp.missing.length && !cmp.extra.length, 'schéma ' + key + ' odpovídá realitě (' + st.schemaWires + ' úseků, chybí ' + cmp.missing.length + ', navíc ' + cmp.extra.length + ', bez volné cesty ' + st.failed + ')');
   const sim = ES.simStart(doc, true); for (let i = 0; i < 5; i++) ES.simStep(sim, 0.05); ok(!/[Zz]krat/.test(sim.msg || ''), 'simulace reality bez zkratu' + (sim.msg ? ': ' + sim.msg : ''));
 }
+// 10) návrh rozvaděče: jen přístroje na lištách DIN (řada 12 modulů), bez spotřebičů a vodičů
+if (ES.Real) { const d = D.template('rd'), doc = { items: [], trailer: ES.DEFAULT_TRAILER, real: ES.emptyReal() }, st = D.toDoc(doc, d, 'replace');
+  const kinds = doc.items.map(i => ES.getDef(i.type).kind), rows = {};
+  for (const it of doc.items) { const p = doc.real.pos[it.uid], w = (ES.getDef(it.type).n || 1); rows[p[1]] = (rows[p[1]] || 0) + w; }
+  const grpRow = d.groups.filter(g => g.rcd).every(g => { const ys = new Set([g.ref, ...g.circs.map(c => c.ref)].map(r => doc.real.pos[doc.items.find(i => i.t[0] === r).uid][1])); return ys.size === 1; });
+  ok(!doc.real.wires.length && kinds.every(k => ['breaker', 'rcd', 'mswitch', 'fuse'].includes(k)) && Object.values(rows).every(m => m <= 12) && grpRow,
+    'návrh rozvaděče: ' + st.items + ' přístrojů na ' + Object.keys(rows).length + ' lištách (' + Object.values(rows).join(', ') + ' modulů), bez vodičů a spotřebičů, skupiny chráničů v jedné řadě');
+  ok(D.allCircs(d).every(c => doc.items.some(i => i.t[0] === c.ref && D.devInfo(i).popis === c.name)), 'jističe mají označení a popis obvodu z rozvaděče'); }
 print(fails ? fails + ' CHYB' : 'VŠE OK');

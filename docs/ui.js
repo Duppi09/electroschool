@@ -2078,7 +2078,7 @@ async function dGenerate() {
   const has = doc.items.some(it => ES.getDef(it.type).kind !== 'text');
   let m = 'replace';
   if (has) {
-    m = await ask('<h2>Rozvaděč do reality a schématu</h2><p>Vytvoří se přístroje rozvaděče (přívod, hlavní jistič, elektroměr, hlavní vypínač, chrániče, jističe) a za každým obvodem jeho spotřebič, rozmístí se na lišty DIN v Realitě i do Schématu a propojí barevnými vodiči podle ČSN EN 60445.</p><p><b>Nahradit</b> = smaže současné schéma i realitu. <b>Přidat vedle</b> = přidá k nim (vodiče schématu se přetrasují). Obojí lze vrátit ⌘Z.</p>',
+    m = await ask('<h2>Přístroje na lišty DIN</h2><p>Hlavní vypínač, chrániče a jističe rozvaděče se rozmístí na lišty DIN v Realitě (řada 12 modulů, skupina chrániče pohromadě) – s označením, jmenovitými hodnotami a popisy obvodů, <b>bez vodičů a spotřebičů</b>. Zapojení si uděláte sami.</p><p><b>Nahradit</b> = smaže současné schéma i realitu. <b>Přidat vedle</b> = přidá k nim. Obojí lze vrátit ⌘Z.</p>',
       [['no', 'Zrušit'], ['add', 'Přidat vedle'], ['replace', 'Nahradit']]);
     if (m !== 'replace' && m !== 'add') return;
   }
@@ -2086,7 +2086,7 @@ async function dGenerate() {
   let st; try { st = D.toDoc(doc, d, m); } catch (e) { undoStack.pop(); ask('<h2>Nepodařilo se</h2><p>' + esc(e.message) + '</p>', [['ok', 'OK']]); return; }
   sel = new Set(); rsel = new Set(); rwsel = -1; rcmp = null; rview.fitted = false; dTouch();
   fit(); setTab('real'); rFit();
-  hint('Vytvořeno ' + st.items + ' přístrojů a ' + st.wires + ' vodičů v Realitě, schéma nakresleno (' + (st.schemaWires || 0) + ' úseků' + (st.failed ? ', ' + st.failed + ' spojů přímo – zkontrolujte' : '') + '). Každý obvod má jeden spotřebič jako zástupce (příkon obvodu).' + (st.spd ? ' Přepěťová ochrana je jen v jednopólovém schématu (v knihovně přístrojů zatím není).' : ''));
+  hint(st.items + ' přístrojů rozmístěno na lišty DIN. Zapojte je vodiči; tlačítkem ⇢ Rozvaděč pak z hotového zapojení vznikne jednopólové schéma.');
 }
 function dLabels() {
   const d = doc.dist; if (!d) return;
