@@ -229,6 +229,10 @@ jistič, kabel, průřez, délka, uložení). Jednopólové schéma se z něj kr
   pojistka (In) – upravují se ve vlastnostech přístroje ve Schématu i v Realitě, zobrazují se na přístroji i u značky a úpravy
   v záložce Rozvaděč se zapisují zpět. Uloženo v poli t[1], které CADe_SIMU nepoužívá.
 - **Štítky** – tisk popisových štítků 1 : 1 (modul 17,5 mm, řada 12 modulů).
+- **⇢ Do reality** (opačný směr) – z rozvaděče vytvoří přístroje (přívod, hlavní jistič, elektroměr, hlavní vypínač, chrániče,
+  jističe / pojistky a za každým obvodem jeden spotřebič jako zástupce s příkonem obvodu), rozmístí je na lišty DIN v Realitě
+  i do Schématu a propojí barevnými vodiči (L1 hnědá, L2 černá, L3 šedá, N modrá, PE zelenožlutá). Lze nahradit současné
+  zapojení, nebo přidat vedle. Přepěťová ochrana zatím zůstává jen v jednopólovém schématu.
 - Barvy: jističe se podle norem barevně neoznačují (ČSN EN 60898-1 předepisuje natištěnou charakteristiku a In, např. B16);
   barevný terčík podle jmenovitého proudu mají pojistkové vložky D / D0 (ČSN EN 60269-3) – v Realitě se tak i kreslí.
 

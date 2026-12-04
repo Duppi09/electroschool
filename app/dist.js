@@ -353,6 +353,111 @@ function labels(d) {
   return L;
 }
 
+// ------------------------------------------------------------ rozvaděč → přístroje do schématu a reality
+// Z modelu rozvaděče vytvoří přístroje (přívod, hlavní jistič, elektroměr, hlavní vypínač, chrániče, jističe,
+// spotřebiče), rozmístí je na lišty DIN v realitě i do schématu a propojí barevnými vodiči podle ČSN EN 60445.
+// mode 'replace' = nahradí celé schéma a realitu, 'add' = přidá vedle stávajícího zapojení.
+const WIRE_COL = { L1: '#7a4a22', L2: '#1b1b1b', L3: '#8d8d8d', N: '#2f80ed', PE: 'gnye' };
+const RW = { breaker: n => n * 18, rcd: n => n * 18, mswitch: n => n * 18, fuse: n => n * 18, emeter3: () => 108, emeter: () => 72, supply: n => Math.max(34, n * 11 + 4), socket: () => 52, socket3: () => 70, load3: () => 96, motor3: () => 142, load: () => 56 };
+function loadItemFor(c, ph3) {
+  const k = c.kind, three = c.ph === '3f' && ph3;
+  if (k === 'light') return 20111;
+  if (k === 'cee') return c.In > 16 ? 20132 : 20131;
+  if (k === 'motor') return three ? 1000 : 1002;
+  if (k === 'stove' || (three && (k === 'heat' || k === 'other' || k === 'boiler'))) return 20133;
+  if (['socket', 'bath', 'outdoor', 'wash'].includes(k)) return 20110;
+  return 20134; // bojler, topení, jiný spotřebič 230 V
+}
+function toDoc(doc, d, mode) {
+  const R = ES.Real; if (!R) throw new Error('chybí modul reality');
+  if (!doc.real) doc.real = ES.emptyReal();
+  if (mode === 'replace') { doc.items = []; doc.real = ES.emptyReal(); doc.pcb = null; }
+  const ph3 = d.sup.ph === 3, PH = ph3 ? ['L1', 'L2', 'L3'] : ['L1'];
+  // posun vedle stávajícího zapojení
+  let sx = 0, rx = 0;
+  if (doc.items.length) {
+    for (const it of doc.items) { const b = ES.bboxOf ? ES.bboxOf(it) : null; sx = Math.max(sx, b ? b[2] : it.n[8]); }
+    sx = Math.ceil((sx + 30) / 3) * 3;
+    for (const k in doc.real.pos) rx = Math.max(rx, doc.real.pos[k][0] + 160);
+  }
+  const items = [], conn = [], rpos = {};
+  const add = (code, name, x, y, extra) => { const it = ES.newItem(code, sx + x, y); it.t[0] = name; if (extra) extra(it); items.push(it); return it; };
+  const P = (it, o) => setProps(it, o);
+  const W = (a, ti, b, tj, pot) => conn.push([a, ti, b, tj, pot]);
+  // --- schéma: hlavní řetězec svisle vlevo
+  const X0 = add(ph3 ? 3007 : 3008, '-X0', 0, 0);
+  const iN = ph3 ? 3 : 1, iPE = ph3 ? 4 : 2;
+  const FA0 = add(ph3 ? 6009 : 6010, '-FA0', 0, 15, it => P(it, { r: d.sup.mainCh + d.sup.mainIn, p: 'Hlavní jistič před elektroměrem' }));
+  PH.forEach((p, i) => W(X0, i, FA0, i, p));
+  let src = PH.map((p, i) => [FA0, PH.length + i]), nSrc = [X0, iN]; const pe = [X0, iPE];
+  let y = 45;
+  if (d.sup.meter) {
+    const M = add(ph3 ? 20130 : 20116, '-P1', 0, y);
+    const nIn = ph3 ? 3 : 1, nOut = ph3 ? 7 : 3, lOut = i => (ph3 ? 4 : 2) + i;
+    PH.forEach((p, i) => W(src[i][0], src[i][1], M, i, p)); W(nSrc[0], nSrc[1], M, nIn, 'N');
+    src = PH.map((p, i) => [M, lOut(i)]); nSrc = [M, nOut]; y += 21;
+  }
+  const Q0 = add(ph3 ? 2004 : 2007, '-Q0', 0, y, it => P(it, { In: d.mainSw || d.sup.mainIn }));
+  PH.forEach((p, i) => W(src[i][0], src[i][1], Q0, i, p));
+  const bus = PH.map((p, i) => [Q0, PH.length + i]);
+  // --- skupiny a obvody: chránič nahoře, pod ním jističe, pod nimi spotřebiče
+  const YR = y + 30, YB = YR + 36, YL = YB + 45;
+  let x = 0, no = 0, ki = 0;
+  const realRows = [[]], loadsRow = [];
+  realRows[0].push(X0, FA0); if (d.sup.meter) realRows[0].push(items[2]);
+  const din = [Q0];
+  for (const g of d.groups) {
+    let gsrc = bus, gN = nSrc, gx = x;
+    if (g.rcd) {
+      ki++; const four = g.rcd.poles >= 4 && ph3;
+      const FI = add(four ? 20006 : 20005, g.ref || '-FI' + ki, x + 21, YR, it => P(it, { In: g.rcd.In, idn: g.rcd.idn, typ: g.rcd.typ }));
+      g.ref = FI.t[0];
+      const np = four ? 3 : 1, nIdx = four ? 3 : 1, half = four ? 4 : 2;
+      for (let i = 0; i < np; i++) W(bus[i][0], bus[i][1], FI, i, PH[i]);
+      W(nSrc[0], nSrc[1], FI, nIdx, 'N');
+      gsrc = PH.map((p, i) => i < np ? [FI, half + i] : bus[i]); gN = [FI, half + nIdx];
+      din.push(FI);
+    }
+    for (const c of g.circs) {
+      no++; const three = c.ph === '3f' && ph3, fuse = c.ch === 'gG', pi = three ? 0 : Math.max(0, PH.indexOf(c.ph));
+      const code = fuse ? (three ? 5001 : 5008) : (three ? 6009 : 6010);
+      const F = add(code, c.ref || '-FA' + no, x + 21, YB, it => P(it, fuse ? { In: c.In, p: c.name } : { r: c.ch + c.In, p: c.name }));
+      c.ref = F.t[0]; din.push(F);
+      const lc = loadItemFor(c, ph3), ld = ES.getDef(lc);
+      const Lp = add(lc, (lc === 20110 || lc === 20131 || lc === 20132 ? '-XS' : /^10/.test(String(lc)) ? '-M' : '-E') + no, x + 21, YL, it => {
+        if (/^motor/.test(ld.kind)) it.t[9] = String(Math.round((+c.P || 0) / 100) / 10); else if (ld.defaults && ld.defaults[9] !== undefined) it.t[9] = String(Math.round(+c.P || 0));
+      });
+      loadsRow.push(Lp);
+      const nb = three ? 3 : 1;
+      for (let i = 0; i < nb; i++) { const s = gsrc[three ? i : pi]; W(s[0], s[1], F, i, PH[three ? i : pi]); }
+      // spotřebič: fáze z jističe, N z chrániče (skupiny), PE z přívodu
+      const lab = ld.labels || [];
+      const li = n => lab.indexOf(n);
+      if (three) { ['L1', 'L2', 'L3'].forEach((p, i) => { const t = li(p) >= 0 ? li(p) : li(['U1', 'V1', 'W1'][i]); if (t >= 0) W(F, nb + i, Lp, t, p); }); }
+      else { const t = li('L') >= 0 ? li('L') : li('U') >= 0 ? li('U') : 0; W(F, 1, Lp, t, PH[pi]); }
+      if (li('N') >= 0) W(gN[0], gN[1], Lp, li('N'), 'N');
+      if (li('PE') >= 0) W(pe[0], pe[1], Lp, li('PE'), 'PE');
+      x += three || lc === 20133 || lc === 1000 ? 60 : 42;
+    }
+    if (g.rcd && !g.circs.length) x += 42;
+    x += 9;
+  }
+  // --- realita: lišty DIN (řada max. ~ 24 modulů), spotřebiče pod rozvaděčem
+  const kindOf = it => ES.getDef(it.type).kind, wOf = it => { const dd = ES.getDef(it.type), f = RW[dd.kind] || (() => 60); return f(dd.kind === 'supply' ? dd.pots.length : dd.n || 1); };
+  let rxx = rx; for (const it of realRows[0]) { rpos[it.uid] = [rxx, kindOf(it) === 'supply' ? 20 : 0]; rxx += wOf(it) + 14; }
+  let ry = 150, cx = rx;
+  for (const it of din) { const w = wOf(it); if (cx + w > rx + 440 && cx > rx) { cx = rx; ry += 150; } rpos[it.uid] = [cx, ry]; cx += w + (kindOf(it) === 'rcd' || kindOf(it) === 'mswitch' ? 8 : 1); }
+  let lx = rx, ly = ry + 220, rowH = 0;
+  for (const it of loadsRow) { const w = wOf(it); if (lx + w > rx + 900 && lx > rx) { lx = rx; ly += rowH + 40; rowH = 0; } rpos[it.uid] = [lx, ly]; lx += w + 22; rowH = Math.max(rowH, 100); }
+  doc.items.push(...items); Object.assign(doc.real.pos, rpos);
+  for (const [a, ti, b, tj, pot] of conn) doc.real.wires.push({ a: [a.uid, ti], b: [b.uid, tj], c: WIRE_COL[pot] || WIRE_COL.L1, p: [] });
+  // --- schéma: vodiče podle stejných spojení, přetrasované bez překryvů
+  const TY = { N: 4009, PE: 4010 };
+  const join = conn.map(([a, ti, b, tj, pot]) => [ES.termsOf(a)[ti], ES.termsOf(b)[tj], TY[pot] || 4000]);
+  const rr = R.rerouteSchema(doc, join);
+  return { items: items.length, wires: conn.length, schemaWires: rr && rr.wires, failed: rr && rr.failed, spd: !!d.sup.spd };
+}
+
 // ------------------------------------------------------------ uložení
 function toFile(d) { return d; }
 function fromFile(j) {
@@ -530,5 +635,5 @@ function draw(c, d, L, opt) {
   c.restore();
 }
 
-ES.Dist = { props, setProps, devInfo, ratingText, FUSE_COL, fromDoc, syncToDoc, labels, pickCable, loadKind, IN, CS, IZ, METHODS, KINDS, KIND_ORDER, TEMPLATES, ROWS, empty, newRcd, newGroup, newCirc, allCircs, calc, design, balance, template, toFile, fromFile, hasData, layout, hitTest, draw, cableTxt, cores, ibOf, izOf, dUof, rcdNo, fmt };
+ES.Dist = { toDoc, props, setProps, devInfo, ratingText, FUSE_COL, fromDoc, syncToDoc, labels, pickCable, loadKind, IN, CS, IZ, METHODS, KINDS, KIND_ORDER, TEMPLATES, ROWS, empty, newRcd, newGroup, newCirc, allCircs, calc, design, balance, template, toFile, fromFile, hasData, layout, hitTest, draw, cableTxt, cores, ibOf, izOf, dUof, rcdNo, fmt };
 })(typeof window !== "undefined" ? window : globalThis);

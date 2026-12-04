@@ -1002,8 +1002,8 @@ async function cmd(c) {
   if (c === 'print') { if (mode !== 'calc') printView(); return; }
   if (mode === 'pcb') { if (['copy', 'paste', 'selectall', 'sim', 'autoroute', 'reroute'].includes(c)) return; if (['delete', 'cut', 'rotate', 'fit', 'png', 'pexport', 'pplace', 'proute', 'pjump', 'pclear'].includes(c)) return pcmd(c); }
   else if (/^p(export|place|route|jump|clear)$/.test(c)) return;
-  if (mode === 'dist') { if (['copy', 'paste', 'cut', 'selectall', 'sim', 'autoroute', 'reroute', 'rotate'].includes(c)) return; if (['delete', 'fit', 'png'].includes(c) || /^d(add|grp|tpl|auto|bal|chk|sup|lab)$/.test(c)) return dcmd(c); }
-  else if (/^d(add|grp|tpl|auto|bal|chk|sup|lab)$/.test(c)) return;
+  if (mode === 'dist') { if (['copy', 'paste', 'cut', 'selectall', 'sim', 'autoroute', 'reroute', 'rotate'].includes(c)) return; if (['delete', 'fit', 'png'].includes(c) || /^d(add|grp|tpl|auto|bal|chk|sup|lab|gen)$/.test(c)) return dcmd(c); }
+  else if (/^d(add|grp|tpl|auto|bal|chk|sup|lab|gen)$/.test(c)) return;
   if (mode === 'calc' && !['new', 'open', 'save', 'saveas', 'sim', 'png'].includes(c)) return;
   if (mode === 'calc' && ['new', 'open', 'sim', 'png'].includes(c)) setTab('schema');
   if (mode === 'real') switch (c) {
@@ -2040,6 +2040,7 @@ async function dcmd(c, target) {
     case 'dsup': dsel = { kind: 'sup' }; render(); dEditSup(); return;
     case 'dchk': dIssues(); return;
     case 'dimp': dImport(); return;
+    case 'dgen': dGenerate(); return;
     case 'dlab': dLabels(); return;
     case 'png': { const cv2 = dExportCanvas(6); if (!cv2) return; const u8 = unb64(cv2.toDataURL('image/png').split(',')[1]); saveOut(fileName.replace(/\.cad$/i, '') + ' - jednopólové schéma.png', u8, 'image/png', 'Obrázek PNG', '.png'); return; }
     case 'delete': {
@@ -2071,6 +2072,21 @@ function dImport() {
   pushUndo(); doc.dist = r.dist; dsel = null; dTouch(); dview.fitted = false;
   if (mode !== 'dist') setTab('dist'); else dFit();
   hint('Převzato ' + (r.real ? 'z reality' : 'ze schématu') + ': ' + r.circs + ' obvodů, ' + r.groups + ' skupin. Názvy, jištění a chrániče se při úpravách zapisují zpět k přístrojům.' + (r.notes.length ? ' ⚠ ' + r.notes.slice(0, 3).join(' ') : ''));
+}
+async function dGenerate() {
+  const d = doc.dist; if (!d || !D.allCircs(d).length) { ask('<h2>Rozvaděč je prázdný</h2><p>Nejdřív vytvořte rozvaděč (Šablona… nebo + Obvod).</p>', [['ok', 'OK']]); return; }
+  const has = doc.items.some(it => ES.getDef(it.type).kind !== 'text');
+  let m = 'replace';
+  if (has) {
+    m = await ask('<h2>Rozvaděč do reality a schématu</h2><p>Vytvoří se přístroje rozvaděče (přívod, hlavní jistič, elektroměr, hlavní vypínač, chrániče, jističe) a za každým obvodem jeho spotřebič, rozmístí se na lišty DIN v Realitě i do Schématu a propojí barevnými vodiči podle ČSN EN 60445.</p><p><b>Nahradit</b> = smaže současné schéma i realitu. <b>Přidat vedle</b> = přidá k nim (vodiče schématu se přetrasují). Obojí lze vrátit ⌘Z.</p>',
+      [['no', 'Zrušit'], ['add', 'Přidat vedle'], ['replace', 'Nahradit']]);
+    if (m !== 'replace' && m !== 'add') return;
+  }
+  pushUndo();
+  let st; try { st = D.toDoc(doc, d, m); } catch (e) { undoStack.pop(); ask('<h2>Nepodařilo se</h2><p>' + esc(e.message) + '</p>', [['ok', 'OK']]); return; }
+  sel = new Set(); rsel = new Set(); rwsel = -1; rcmp = null; rview.fitted = false; dTouch();
+  fit(); setTab('real'); rFit();
+  hint('Vytvořeno ' + st.items + ' přístrojů a ' + st.wires + ' vodičů v Realitě, schéma nakresleno (' + (st.schemaWires || 0) + ' úseků' + (st.failed ? ', ' + st.failed + ' spojů přímo – zkontrolujte' : '') + '). Každý obvod má jeden spotřebič jako zástupce (příkon obvodu).' + (st.spd ? ' Přepěťová ochrana je jen v jednopólovém schématu (v knihovně přístrojů zatím není).' : ''));
 }
 function dLabels() {
   const d = doc.dist; if (!d) return;

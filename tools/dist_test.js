@@ -1,4 +1,4 @@
-// Testy rozvaděče a jednopólového schématu.  Spuštění: jsc app/core.js app/dist.js tools/dist_test.js
+// Testy rozvaděče a jednopólového schématu.  Spuštění: jsc tools/jsc_shim.js app/core.js app/symbols.js app/dist.js app/real.js tools/dist_test.js
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; print('FAIL: ' + m); } else print('ok: ' + m); };
 const D = ES.Dist, near = (a, b, t) => Math.abs(a - b) <= t;
 // 1) jeden zásuvkový obvod 2 kW, B16, 2,5 mm², 20 m, uložení C
@@ -46,4 +46,13 @@ for (const [k, n] of D.TEMPLATES) { const d = D.template(k), r = D.calc(d);
   ok(F2.t[1] === 'r=B6;p=Světla obývák' && F2.t[3] === '2', 'popis a jištění se zapíšou k jističi v realitě (' + F2.t[1] + '), popisy svorek zůstanou');
   const back = ES.parseCad(ES.serializeCad(doc)); ok(back.items.find(i => i.t[0] === '-FA2').t[1] === 'r=B6;p=Světla obývák', 'hodnoty jističe přežijí uložení do .cad');
   const r2 = D.fromDoc(doc, d); ok(D.allCircs(r2.dist).find(c => c.ref === '-FA2').name === 'Světla obývák', 'opakované převzetí zachová popisy'); }
+// 9) opačný směr: rozvaděč → přístroje do reality a schématu; zpětné převzetí dá totéž, schéma odpovídá realitě
+if (ES.Real) for (const key of ['byt', 'rd', 'chata']) {
+  const d = D.template(key), doc = { items: [], trailer: ES.DEFAULT_TRAILER, real: ES.emptyReal() }, st = D.toDoc(doc, d, 'replace');
+  const back = D.fromDoc(doc, null), a = D.allCircs(d), b = D.allCircs(back.dist);
+  const same = a.length === b.length && a.every(c => { const x = b.find(y => y.ref === c.ref); return x && x.ph === c.ph && x.In === c.In && x.ch === c.ch && x.name === c.name && (x.kind === c.kind || (c.kind === 'heat' && x.kind === 'boiler') || (c.kind === 'heat' && x.kind === 'stove')); });
+  ok(same && back.dist.groups.filter(g => g.rcd).length === d.groups.filter(g => g.rcd).length, 'šablona ' + key + ' → realita (' + st.items + ' přístrojů, ' + st.wires + ' vodičů) → zpět: obvody, fáze a jištění souhlasí' + (same ? '' : ' ' + JSON.stringify(a.map(c => [c.ref, c.kind, c.ph, c.In])) + ' vs ' + JSON.stringify(b.map(c => [c.ref, c.kind, c.ph, c.In]))) + (back.notes.length ? ' – ' + back.notes.join(' ') : ''));
+  const cmp = ES.Real.compare(doc); ok(!cmp.missing.length && !cmp.extra.length, 'schéma ' + key + ' odpovídá realitě (' + st.schemaWires + ' úseků, chybí ' + cmp.missing.length + ', navíc ' + cmp.extra.length + ', bez volné cesty ' + st.failed + ')');
+  const sim = ES.simStart(doc, true); for (let i = 0; i < 5; i++) ES.simStep(sim, 0.05); ok(!/[Zz]krat/.test(sim.msg || ''), 'simulace reality bez zkratu' + (sim.msg ? ': ' + sim.msg : ''));
+}
 print(fails ? fails + ' CHYB' : 'VŠE OK');
