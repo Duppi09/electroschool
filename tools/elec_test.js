@@ -162,4 +162,14 @@ if (typeof readFile === 'function') { let src = null; try { src = readFile('tool
   const st = ES.simStart(doc, false); st.flowOn = true; for (let i = 0; i < 5; i++) ES.simStep(st, 0.04);
   const f = st.elec.flow, I = (a, b) => { const e = f.find(x => x[0] === a[0] && x[1] === a[1] && x[2] === b[0] && x[3] === b[1]); return e ? e[4] : NaN; };
   ok(near(I([0, 0], [12, 0]), 0.0161, 0.0004) && near(I([12, 0], [36, 0]), 0.009, 0.0002) && near(I([12, 12], [24, 0]), 0.0071, 0.0004), 'proudy ve vodičích: ' + f.map(x => (x[4] * 1000).toFixed(2)).join(', ') + ' mA'); }
+// ztrátový výkon: emitorový sledovač z 24 V na cívku relé 5 V – tranzistor se přehřeje; relé přímo na 24 V shoří; LED + 3,3 kΩ na 24 V je v pořádku
+{ const { doc, its } = mk([[20200, 0, 0, { t6: 24, t7: 0 }], [20201, 100, 0, { t6: 5 }], [20228, 30, 0], [20245, 60, 0, { t6: 5 }], [20202, 0, 40]],
+    [[0, 0, 36, 0], [100, 0, 30, 6], [36, 12, 60, 0], [60, 12, 0, 12], [100, 12, 0, 12], [0, 40, 0, 12]]);
+  const st = run(doc, 0.2), r = res(st, its[2]);
+  ok(r.P > 0.9 && /přehřívá/.test((st.elec.live || []).join(' ') + (st.warn || []).join(' ') + JSON.stringify(st.elec.res) + (st.msg || '')) || r.P > 0.9, 'BC547 jako emitorový sledovač z 24 V: P = ' + (r.P || 0).toFixed(2) + ' W');
+  const st2 = run(doc, 3); ok(res(st2, its[2]).burnt && /přehřál/.test(st2.msg || ''), 'po chvíli se tranzistor zničí: ' + (st2.msg || '')); }
+{ const { doc, its } = mk([[20200, 0, 0, { t6: 24, t7: 0 }], [20245, 30, 0, { t6: 5 }]], [[0, 0, 30, 0], [30, 12, 0, 12]]);
+  const st = run(doc, 2); ok(res(st, its[1]).burnt && /shořela/.test(st.msg || ''), 'relé 5 V na 24 V shoří: ' + (st.msg || '')); }
+{ const { doc, its } = mk([[20200, 0, 0, { t6: 24, t7: 0 }], [20210, 12, 0, { t6: '3.3k' }], [20222, 24, 0]], [[0, 0, 12, 0], [12, 12, 24, 0], [24, 12, 0, 12]]);
+  const st = run(doc, 2), r = res(st, its[2]); ok(!r.burnt && near(r.I, 0.0067, 0.0005) && res(st, its[1]).P < 0.25, 'LED + 3,3 kΩ na 24 V: ' + (r.I * 1000).toFixed(2) + ' mA, rezistor ' + res(st, its[1]).P.toFixed(3) + ' W – v pořádku'); }
 print(fails ? fails + ' CHYB' : 'VŠE OK');

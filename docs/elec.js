@@ -112,13 +112,13 @@ const ledDraw = (c, it, d, S, T) => {
   if (r && r.burnt) burntMark(c, 0, 6); labels(T, it, ci[0]);
 };
 LEDC.forEach((col, i) => el(20222 + i, C.semi, { name: 'LED ' + col[0], pre: 'D', sub: 'led', defaults: { 4: String(i) }, params: [[4, 'Barva', 'led']], draw: ledDraw }));
-el(20228, C.semi, { name: 'Tranzistor NPN (BC547)', pre: 'Q', sub: 'npn', terms: [[6, 0], [0, 6], [6, 12]], bbox: [-6, -3, 9, 15], params: [[6, 'Zesilovací činitel β', '200']],
+el(20228, C.semi, { name: 'Tranzistor NPN (BC547)', pre: 'Q', sub: 'npn', terms: [[6, 0], [0, 6], [6, 12]], bbox: [-6, -3, 9, 15], params: [[6, 'Zesilovací činitel β', '200'], [8, 'Max. ztrátový výkon (W)', '0.5']],
   draw(c, it, d, S, T) { circ(c, 4.4, 6, 4.2); line(c, 0, 6, 3, 6); c.save(); c.lineWidth = 0.6; line(c, 3, 3.4, 3, 8.6); c.restore(); line(c, 3, 4.6, 6, 2.4); line(c, 6, 2.4, 6, 0); arrow(c, 3, 7.4, 5.6, 9.3, 1.1); line(c, 5.6, 9.3, 6, 9.6); line(c, 6, 9.6, 6, 12);
     txt(c, 'C', 7.2, 1.2, 1.7, '#555', 'left'); txt(c, 'B', 0.4, 4.6, 1.7, '#555', 'left'); txt(c, 'E', 7.2, 11, 1.7, '#555', 'left'); if (S.r && S.r.burnt) burntMark(c, 4.4, 6); T.push([-1, 9.5, name(it), 2.4, 'right']); } });
-el(20229, C.semi, { name: 'Tranzistor PNP (BC557)', pre: 'Q', sub: 'pnp', terms: [[6, 0], [0, 6], [6, 12]], bbox: [-6, -3, 9, 15], params: [[6, 'Zesilovací činitel β', '200']],
+el(20229, C.semi, { name: 'Tranzistor PNP (BC557)', pre: 'Q', sub: 'pnp', terms: [[6, 0], [0, 6], [6, 12]], bbox: [-6, -3, 9, 15], params: [[6, 'Zesilovací činitel β', '200'], [8, 'Max. ztrátový výkon (W)', '0.5']],
   draw(c, it, d, S, T) { circ(c, 4.4, 6, 4.2); line(c, 0, 6, 3, 6); c.save(); c.lineWidth = 0.6; line(c, 3, 3.4, 3, 8.6); c.restore(); line(c, 6, 0, 6, 2.4); arrow(c, 6, 2.4, 3.4, 4.4, 1.1); line(c, 3, 7.4, 6, 9.6); line(c, 6, 9.6, 6, 12);
     txt(c, 'E', 7.2, 1.2, 1.7, '#555', 'left'); txt(c, 'B', 0.4, 4.6, 1.7, '#555', 'left'); txt(c, 'C', 7.2, 11, 1.7, '#555', 'left'); if (S.r && S.r.burnt) burntMark(c, 4.4, 6); T.push([-1, 9.5, name(it), 2.4, 'right']); } });
-el(20230, C.semi, { name: 'Tranzistor MOSFET N', pre: 'Q', sub: 'nmos', terms: [[6, 0], [0, 6], [6, 12]], bbox: [-6, -3, 9, 15], params: [[6, 'Prahové napětí (V)', '2']],
+el(20230, C.semi, { name: 'Tranzistor MOSFET N', pre: 'Q', sub: 'nmos', terms: [[6, 0], [0, 6], [6, 12]], bbox: [-6, -3, 9, 15], params: [[6, 'Prahové napětí (V)', '2'], [8, 'Max. ztrátový výkon bez chladiče (W)', '2']],
   draw(c, it, d, S, T) { line(c, 0, 6, 1.8, 6); c.save(); c.lineWidth = 0.5; line(c, 1.8, 3.4, 1.8, 8.6); line(c, 3, 3, 3, 4.6); line(c, 3, 5.2, 3, 6.8); line(c, 3, 7.4, 3, 9); c.restore();
     line(c, 3, 3.8, 6, 3.8); line(c, 6, 3.8, 6, 0); line(c, 3, 8.2, 6, 8.2); line(c, 6, 8.2, 6, 12); arrow(c, 6, 6, 3.3, 6, 1); line(c, 6, 6, 6, 8.2);
     txt(c, 'D', 7.2, 1.2, 1.7, '#555', 'left'); txt(c, 'G', 0.2, 4.6, 1.7, '#555', 'left'); txt(c, 'S', 7.2, 11, 1.7, '#555', 'left'); if (S.r && S.r.burnt) burntMark(c, 4, 6); T.push([-1, 9.5, name(it), 2.4, 'right']); } });
@@ -141,7 +141,7 @@ el(20245, C.sw, { name: 'Relé (cívka + přepínací kontakt)', pre: 'K', sub: 
   draw(c, it, d, S, T) { const on = S.r && S.r.on; line(c, 0, 0, 0, 3); line(c, 0, 9, 0, 12); c.fillStyle = on ? '#ffe9a8' : '#fff'; c.fillRect(-2, 3, 4, 6); c.strokeRect(-2, 3, 4, 6);
     line(c, 9, 12, 9, 8.5); line(c, 6, 0, 6, 3.5); line(c, 12, 0, 12, 3.5); line(c, 6, 3.5, 7.4, 3.5); line(c, 9, 8.5, on ? 12 : 7.6, 3.4);
     c.save(); c.setLineDash([0.9, 0.7]); line(c, 2, 6, on ? 10.3 : 8.4, 6); c.restore();
-    txt(c, 'NC', 5.6, -1.6, 1.5, '#555'); txt(c, 'NO', 12.4, -1.6, 1.5, '#555'); txt(c, 'COM', 10.8, 12.6, 1.5, '#555', 'left'); T.push([-2.6, 6, name(it), 2.4, 'right']); T.push([-2.6, 8.8, fmt(si(it.t[6], 5), 'V'), 2, 'right', '#0b4aa8']); } });
+    if (S.r && S.r.burnt) burntMark(c, 0, 6); txt(c, 'NC', 5.6, -1.6, 1.5, '#555'); txt(c, 'NO', 12.4, -1.6, 1.5, '#555'); txt(c, 'COM', 10.8, 12.6, 1.5, '#555', 'left'); T.push([-2.6, 6, name(it), 2.4, 'right']); T.push([-2.6, 8.8, fmt(si(it.t[6], 5), 'V'), 2, 'right', '#0b4aa8']); } });
 
 // --- výstupy
 el(20250, C.out, { name: 'Žárovka', pre: 'E', sub: 'lamp', params: [[6, 'Jmenovité napětí (V)', '6'], [7, 'Příkon (W)', '0.6']],
@@ -514,7 +514,7 @@ function solveAll(st, S, dt) {
           case 'push': case 'toggle': case 'reed': if (sw(c)) { stampG(n0, n1, 100); lk(n0, n1); } break;
           case 'pushnc': if (!sw(c)) { stampG(n0, n1, 100); lk(n0, n1); } break;
           case 'spdt': { const o = net(c, sw(c) ? 2 : 1); stampG(n0, o, 100); lk(n0, o); break; }
-          case 'relay': { const Un = si(t[6], 5); stampG(n0, n1, 0.36 / (Un * Un) || 0.01); lk(n0, n1); const o = net(c, S.relay[u] ? 4 : 3); stampG(net(c, 2), o, 100); lk(net(c, 2), o); break; }
+          case 'relay': { const Un = si(t[6], 5); stampG(n0, n1, S.burnt[u] ? 1e-9 : 0.36 / (Un * Un) || 0.01); lk(n0, n1); const o = net(c, S.relay[u] ? 4 : 3); stampG(net(c, 2), o, 100); lk(net(c, 2), o); break; }
           case 'lamp': { const Un = si(t[6], 6), P = si(t[7], 0.6); stampG(n0, n1, P / (Un * Un)); lk(n0, n1); break; }
           case 'buzz': stampG(n0, n1, 1 / 250); lk(n0, n1); break;
           case 'motor': stampG(n0, n1, 1 / Math.max(0.5, si(t[7], 20))); lk(n0, n1); break;
@@ -631,7 +631,7 @@ function solveAll(st, S, dt) {
         const a = iv[0], b2 = iv[1]; let o = { not: !a, and: a && b2, or: a || b2, nand: !(a && b2), nor: !(a || b2), xor: a !== b2 }[d.fn];
         o = o ? 1 : 0; if (o !== (S.gate[u] || 0)) { S.gate[u] = o; changed = true; } S.res[u] = { in: iv, out: !!o };
       } else if (d.sub === 'relay') {
-        const Uc = Math.abs(Vof(net(c, 0)) - Vof(net(c, 1))), Un = si(c.it.t[6], 5), was = !!S.relay[u], now = was ? Uc > 0.4 * Un : Uc > 0.7 * Un;
+        const Uc = Math.abs(Vof(net(c, 0)) - Vof(net(c, 1))), Un = si(c.it.t[6], 5), was = !!S.relay[u], now = !S.burnt[c.it.uid] && (was ? Uc > 0.4 * Un : Uc > 0.7 * Un);
         if (now !== was) { S.relay[u] = now; changed = true; }
       } else if (d.sub === 'conv') {
         const r = S.reg[u], vin = Vof(net(c, 0)) - Vof(net(c, 1)), Vset = si(c.it.t[6], d.boost ? 12 : 5), vo = Vof(net(c, 2)) - Vof(net(c, 3));
@@ -753,7 +753,11 @@ E.step = function (st, dt) {
       case 'push': case 'toggle': case 'reed': r.on = !!S.sw[u]; break;
       case 'pushnc': r.on = !!S.sw[u]; break;
       case 'spdt': r.on = !!S.sw[u]; break;
-      case 'relay': r.on = !!S.relay[u]; r.I = V * 0.36 / Math.pow(si(t[6], 5), 2); break;
+      case 'relay': { const Un = si(t[6], 5), x = Math.abs(V) / Un; r.on = !!S.relay[u]; r.burnt = !!S.burnt[u]; r.I = r.burnt ? 0 : V * 0.36 / (Un * Un); r.P = r.burnt ? 0 : V * V * 0.36 / (Un * Un);
+        if (!r.burnt) { S.heat[u] = Math.max(0, (S.heat[u] || 0) + dt * (x * x > 1.6 ? (x * x - 1.6) / 4 : -0.3));
+          if (S.heat[u] > 1) { S.burnt[u] = true; r.burnt = true; ev(u, 'Cívka relé ' + nm + ' shořela: ' + fmt(Math.abs(V), 'V') + ' na cívce pro ' + fmt(Un, 'V') + ' (' + fmt(r.P, 'W') + ' místo ' + fmt(0.36, 'W') + ').'); }
+          else if (x > 1.25) live.push('Cívka relé ' + nm + ' má ' + fmt(Math.abs(V), 'V') + ' místo ' + fmt(Un, 'V') + ' – přehřívá se'); }
+        break; }
       case 'lamp': { const Un = si(t[6], 6), P = si(t[7], 0.6), Pa = V * V * P / (Un * Un); r.P = Pa; r.I = V * P / (Un * Un); r.bright = Math.min(1.4, Pa / P); if (Pa > 2.2 * P && !S.burnt[u]) live.push('Žárovka ' + nm + ' je přetížená (' + fmt(Math.abs(V), 'V') + ' místo ' + fmt(Un, 'V') + ')'); break; }
       case 'buzz': r.on = Math.abs(V) > 0.4 * si(t[6], 5); r.I = V / 250; break;
       case 'motor': { const Un = si(t[6], 6), m = S.motor[u] || (S.motor[u] = { rpm: 0, ang: 0 }); const target = Math.abs(V) > 0.15 * Un ? 3000 * V / Un : 0; m.rpm += (target - m.rpm) * Math.min(1, dt * 3); m.ang += m.rpm / 60 * 2 * Math.PI * dt * 0.15; r.rpm = m.rpm; r.ang = m.ang; r.I = V / Math.max(0.5, si(t[7], 20)); break; }
@@ -795,6 +799,14 @@ E.step = function (st, dt) {
         if (d.sub === 'nmos') { r.Vgs = Vn(nB) - Vn(nE); r.Vds = Vn(nC) - Vn(nE); const vov = r.Vgs - si(t[6], 2); r.on = vov > 0; r.I = !r.on ? 0 : r.Vds < vov ? 0.5 * (vov * r.Vds - r.Vds * r.Vds / 2) : 0.25 * vov * vov; }
         else { const vbe = p * (Vn(nB) - Vn(nE)), vbc = p * (Vn(nB) - Vn(nC)), bf = si(t[6], 200); r.Ic = 1e-14 * (dexp(vbe / VT) - dexp(vbc / VT)) - 1e-14 / 2 * (dexp(vbc / VT) - 1); r.Ib = 1e-14 / bf * (dexp(vbe / VT) - 1) + 1e-14 / 2 * (dexp(vbc / VT) - 1); r.Vbe = vbe; r.Vce = p * (Vn(nC) - Vn(nE)); r.I = r.Ic; r.on = r.Ic > 1e-4; r.sat = r.on && r.Vce < 0.3; }
         if (!S.burnt[u] && Math.abs(r.I) > (d.sub === 'nmos' ? 10 : 0.5)) { S.burnt[u] = true; ev(u, 'Tranzistor ' + nm + ' se zničil (' + fmt(Math.abs(r.I), 'A') + ').'); }
+        // ztrátový výkon a ohřev pouzdra (TO-92 / TO-220 bez chladiče)
+        if (!S.burnt[u]) {
+          const Pm = si(t[8], d.sub === 'nmos' ? 2 : 0.5), Uce = d.sub === 'nmos' ? Math.abs(r.Vds || 0) : Math.abs(r.Vce || 0);
+          r.P = d.sub === 'nmos' ? Math.abs((r.Vds || 0) * (r.I || 0)) : Math.abs((r.Vce || 0) * (r.Ic || 0)) + Math.abs((r.Vbe || 0) * (r.Ib || 0));
+          const x = r.P / Pm; S.heat[u] = Math.max(0, (S.heat[u] || 0) + dt * (x > 1 ? (x - 1) / 2 : -0.5));
+          if (x > 6 || S.heat[u] > 1) { S.burnt[u] = true; ev(u, 'Tranzistor ' + nm + ' se přehřál a zničil: ztrátový výkon ' + fmt(r.P, 'W') + ' (max. ' + fmt(Pm, 'W') + '), na tranzistoru zůstává ' + fmt(Uce, 'V') + ' při ' + fmt(Math.abs(r.I || 0), 'A') + '.' + (Uce > 3 ? ' Tranzistor má spínat naplno (do saturace), nebo napájej zátěž nižším napětím.' : '')); }
+          else if (x > 1) live.push('Tranzistor ' + nm + ' se přehřívá: ' + fmt(r.P, 'W') + ' (max. ' + fmt(Pm, 'W') + ')');
+        }
         r.burnt = !!S.burnt[u]; break;
       }
       case 'board': {
@@ -839,14 +851,14 @@ E.probe = function (sim, it) {
     case 'ldr': return nm + r.lvlName + ' → ' + fmt(r.R || 0, 'Ω') + ' (klik = změna osvětlení), U = ' + U + ', I = ' + I;
     case 'ntc': return nm + r.lvlName + ' (klik = změna teploty), U = ' + U;
     case 'cap': case 'ecap': return nm + 'nabitý na ' + fmt(r.V, 'V', 2);
-    case 'npn': case 'pnp': return nm + 'U_BE = ' + fmt(r.Vbe || 0, 'V') + ', U_CE = ' + fmt(r.Vce || 0, 'V') + ', I_B = ' + fmt(Math.abs(r.Ib || 0), 'A') + ', I_C = ' + fmt(Math.abs(r.Ic || 0), 'A') + (r.burnt ? ' – ZNIČEN' : r.sat ? ' – sepnutý (saturace)' : r.on ? ' – zesiluje' : ' – zavřený');
+    case 'npn': case 'pnp': return nm + 'U_BE = ' + fmt(r.Vbe || 0, 'V') + ', U_CE = ' + fmt(r.Vce || 0, 'V') + ', I_B = ' + fmt(Math.abs(r.Ib || 0), 'A') + ', I_C = ' + fmt(Math.abs(r.Ic || 0), 'A') + ', P = ' + fmt(r.P || 0, 'W') + (r.burnt ? ' – ZNIČEN' : r.sat ? ' – sepnutý (saturace)' : r.on ? ' – zesiluje' : ' – zavřený');
     case 'nmos': return nm + 'U_GS = ' + fmt(r.Vgs || 0, 'V') + ', U_DS = ' + fmt(r.Vds || 0, 'V') + ', I_D = ' + fmt(Math.abs(r.I || 0), 'A') + (r.on ? ' – otevřený' : ' – zavřený');
     case 'opto': return nm + 'LED ' + fmt(r.If || 0, 'A') + ' → výstup I_C = ' + fmt(Math.abs(r.Ic || 0), 'A') + ', U_CE = ' + fmt(r.Vce || 0, 'V') + (r.burnt ? ' – SPÁLENÝ' : r.on ? ' – sepnutý' : ' – rozepnutý') + ' (galvanicky oddělené)';
     case 'phtr': return nm + r.lvlName + ', I_C = ' + fmt(Math.abs(r.Ic || 0), 'A') + ' (klik = změna osvětlení)';
     case 'conv': return nm + (d.boost ? 'step-up' : 'step-down') + ': vstup ' + fmt(r.vin || 0, 'V') + ' / ' + fmt(r.ii || 0, 'A') + ' → výstup ' + fmt(r.V || 0, 'V') + ' / ' + fmt(r.io || 0, 'A') + (r.on ? '' : d.boost ? ' (vstup pod 2 V – neběží)' : ' (vstup pod 4,5 V – neběží)');
     case 'prox': return nm + (r.target ? 'kov v dosahu' : 'bez kovu') + ', ' + (r.on ? 'výstup sepnut' : 'výstup rozepnut') + ', napájení ' + fmt(r.vs || 0, 'V') + ' (klik = přiblížit / oddálit kov)';
     case 'rf': return nm + (!r.pwr ? 'bez napájení (2,4–5,5 V)' : !r.cs ? 'spánek – CS není na log. 1' : r.sig ? 'přijímá tlačítko ' + 'ABCD'[r.btn] + ' (kód 0x' + r.code.toString(16).toUpperCase() + ')' : 'čeká na signál, DATA = 0') + ', napájení ' + fmt(r.vs || 0, 'V') + ' (klik na A–D = tlačítko ovladače, Shift = držet)';
-    case 'relay': return nm + 'cívka ' + U + (r.on ? ' – přitaženo (COM–NO)' : ' – odpadlo (COM–NC)');
+    case 'relay': return nm + 'cívka ' + U + (r.burnt ? ' – CÍVKA SHOŘELA' : r.on ? ' – přitaženo (COM–NO)' : ' – odpadlo (COM–NC)');
     case 'lamp': return nm + U + ', ' + I + ', ' + fmt(r.P || 0, 'W');
     case 'motor': return nm + U + ', ' + I + ', ' + Math.round(r.rpm || 0) + ' ot/min';
     case 'fuse': return nm + I + (r.burnt ? ' – PŘEPÁLENÁ (klik = výměna)' : '');
