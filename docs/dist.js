@@ -280,15 +280,23 @@ function fromDoc(doc, prev) {
     }
     return [...loads];
   };
-  const pos = it => { const p = real && doc.real.pos ? doc.real.pos[it.uid] : null; return p ? [p[0], p[1]] : [it.n[8], it.n[9]]; };
-  const order = (a, b) => { const pa = pos(a.it), pb = pos(b.it), ra = Math.round(pa[1] / (real ? 120 : 40)), rb = Math.round(pb[1] / (real ? 120 : 40)); return ra - rb || pa[0] - pb[0]; };
-  const d = empty(); d.sup.ph = ph3 ? 3 : 1;
+  const rp = it => doc.real && doc.real.pos ? doc.real.pos[it.uid] : null, useR = devs.some(D => rp(D.it));
+  const pos = it => { const p = useR ? rp(it) : null; return p ? [p[0], p[1]] : [it.n[8], it.n[9]]; };
+  const order = (a, b) => { const pa = pos(a.it), pb = pos(b.it), ra = Math.round(pa[1] / (useR ? 120 : 40)), rb = Math.round(pb[1] / (useR ? 120 : 40)); return ra - rb || pa[0] - pb[0]; };
+  // nezapojený rozvaděč na lištách DIN: jistič patří k chrániči, který je na stejné liště nalevo od něj
+  const railRcd = new Map();
+  if (ES.Real && doc.real && doc.real.rails && doc.real.rails.length) {
+    const sc = ES.Real.scene({ items: doc.items, real: { pos: Object.assign({}, doc.real.pos), col: {}, wires: [], rails: doc.real.rails } });
+    doc.real.rails.forEach((q, i) => { let cur = null; for (const g of sc.devs.filter(g => ES.Real.onRail(g, doc.real.rails) === i).sort((a, b) => a.x - b.x)) { if (g.type === 'rcd') cur = g.uid; else if (cur && (g.type === 'breaker' || g.type === 'fuse')) railRcd.set(g.uid, cur); } });
+  }
+  if (!supPot.size) ph3 = prev ? prev.sup.ph === 3 : true;
+  const d = empty(); d.sup.ph = ph3 ? 3 : 1; d.linked = true;
   if (prev) { d.name = prev.name; d.title = prev.title; Object.assign(d.sup, prev.sup, { ph: d.sup.ph }); d.mainSw = prev.mainSw; }
   const notes = [];
   // hlavní přístroje = mají za sebou další přístroje
   const mains = devs.filter(D => D.kids.length).sort((a, b) => anc(a).length - anc(b).length);
   const mainBr = mains.find(D => D.kind === 'breaker' || D.kind === 'fuse'); if (mainBr) { d.sup.mainIn = mainBr.info.In; if (mainBr.info.ch && mainBr.info.ch !== 'M') d.sup.mainCh = mainBr.info.ch; }
-  const mainSw = mains.find(D => D.kind === 'mswitch'); if (mainSw) d.mainSw = mainSw.info.In;
+  const mainSw = mains.find(D => D.kind === 'mswitch') || devs.filter(D => D.kind === 'mswitch').sort(order)[0]; if (mainSw) d.mainSw = mainSw.info.In;
   d.sup.meter = devs.some(D => D.kind === 'emeter' || D.kind === 'emeter3');
   // obvody = koncové jističe / pojistky / motorové spouštěče
   const leaves = devs.filter(D => !D.kids.length && (D.kind === 'breaker' || D.kind === 'fuse' || D.kind === 'mstarter')).sort(order);
@@ -297,12 +305,14 @@ function fromDoc(doc, prev) {
   const rcds = devs.filter(D => D.kind === 'rcd').sort(order);
   for (const R of rcds) { const o = R.info, pg = prevG.get(ES.norm(R.it.t[0])); groups.set(R, { id: pg ? pg.id : nid(), ref: R.it.t[0] || '', rcd: { In: o.In, idn: o.idn, poles: R.d.n >= 4 ? 4 : 2, typ: o.typ }, circs: [] }); }
   let fresh = [];
+  const wired = leaves.some(B => B.poles.some(p => potOf(p.a)));
   for (const B of leaves) {
     const o = B.info, phasePoles = B.poles.map(p => ({ p, pot: potOf(p.a) })).filter(x => x.pot !== 'N' && x.pot !== 'PE');
     const loads = loadsFrom(phasePoles.map(x => x.p.b));
     const kinds = loads.map(it => loadKind(ES.getDef(it.type)));
     let kind = ['cee', 'stove', 'motor', 'boiler', 'socket', 'light'].find(k => kinds.includes(k)) || (loads.length ? 'other' : null);
-    const popis = o.popis, low = popis.toLowerCase();
+    const popis = o.popis, low = popis.toLowerCase(), pc0 = prevC.get(ES.norm(B.it.t[0]));
+    if (!kind && pc0) kind = pc0.kind; // nezapojený jistič: druh obvodu z rozvaděče
     if (kind === 'socket' || !kind) { if (/koupel/.test(low)) kind = 'bath'; else if (/venk|zahrad|teras/.test(low)) kind = 'outdoor'; else if (/prač|myčk|suš/.test(low)) kind = 'wash'; }
     const pc = prevC.get(ES.norm(B.it.t[0]));
     if (!kind) kind = pc ? pc.kind : 'other';
@@ -313,16 +323,89 @@ function fromDoc(doc, prev) {
     if (pc) { for (const k of ['id', 'cabType', 'cs', 'len', 'method', 'cos']) c[k] = pc[k]; } else fresh.push(c);
     c.ref = B.it.t[0] || ''; c.In = o.In; c.ch = o.ch === 'M' ? 'C' : (B.kind === 'fuse' ? 'gG' : o.ch || 'B');
     const pots = phasePoles.map(x => x.pot).filter(Boolean);
-    c.ph = phasePoles.length >= 3 && ph3 ? '3f' : (pots[0] && /^L[123]$/.test(pots[0]) ? pots[0] : 'L1');
-    if (!loads.length) notes.push('Jistič ' + (c.ref || '?') + ' nemá připojený spotřebič.');
-    if (!pots.length) notes.push('Jistič ' + (c.ref || '?') + ' není připojený k přívodu.');
-    const R = anc(B).find(x => x.kind === 'rcd');
+    c.ph = phasePoles.length >= 3 && ph3 ? '3f' : (pots[0] && /^L[123]$/.test(pots[0]) ? pots[0] : !ph3 ? 'L1' : pc && pc.ph !== '3f' ? pc.ph : null);
+    if (!loads.length && wired) notes.push('Jistič ' + (c.ref || '?') + ' nemá připojený spotřebič.');
+    if (!pots.length && wired) notes.push('Jistič ' + (c.ref || '?') + ' není připojený k přívodu.');
+    let R = anc(B).find(x => x.kind === 'rcd');
+    if (!R && !B.parent) { // nezapojený: podle lišty, jinak podle předchozího rozvaděče
+      const ru = railRcd.get(B.it.uid), onR = doc.real && doc.real.pos && doc.real.pos[B.it.uid] && railRcd.size;
+      if (ru) R = rcds.find(x => x.it.uid === ru);
+      else if (!onR && pc && prev) { const pg = prev.groups.find(g => g.circs.includes(pc)); if (pg && pg.ref) R = rcds.find(x => ES.norm(x.it.t[0]) === ES.norm(pg.ref)); }
+    }
     (R ? groups.get(R) : noRcd).circs.push(c);
   }
   d.groups = [...groups.values()].filter(g => g.circs.length || true);
   if (noRcd.circs.length) d.groups.push(noRcd);
+  // fáze nezapojených obvodů: rovnoměrně
+  const kw = { L1: 0, L2: 0, L3: 0 }; for (const c of allCircs(d)) { if (c.ph === '3f') PHASES.forEach(p => kw[p] += (+c.P || 0) / 3); else if (c.ph) kw[c.ph] += +c.P || 0; }
+  for (const c of allCircs(d)) if (!c.ph) { c.ph = PHASES.reduce((a, b) => kw[b] < kw[a] ? b : a); kw[c.ph] += +c.P || 0; }
   for (const c of fresh) pickCable(d, c);
+  d.devs = [...d.groups.filter(g => g.rcd && g.ref).map(g => ES.norm(g.ref)), ...allCircs(d).filter(c => c.ref).map(c => ES.norm(c.ref))];
   return { dist: d, real, circs: leaves.length, groups: d.groups.length, notes };
+}
+// volné označení přístroje (-FA7, -FI3…) – nesmí kolidovat s žádným prvkem ani obvodem rozvaděče
+function nextName(doc, prefix, extra) {
+  const used = new Set(doc.items.map(it => ES.norm(it.t[0])));
+  if (doc.dist) for (const g of doc.dist.groups) { if (g.ref) used.add(ES.norm(g.ref)); for (const c of g.circs) if (c.ref) used.add(ES.norm(c.ref)); }
+  for (const x of extra || []) used.add(ES.norm(x));
+  for (let k = 1; ; k++) if (!used.has(ES.norm(prefix + k))) return prefix + k;
+}
+// doplní chybějící označení obvodů a chráničů (jedinečná, i vůči přístrojům ve schématu / realitě)
+function ensureRefs(doc, d) {
+  d = d || doc.dist; if (!d) return; const seen = new Set();
+  const owned = new Set(d.devs || []), clash = o => doc.items.some(it => ES.norm(it.t[0]) === ES.norm(o.ref)) && !owned.has(ES.norm(o.ref));
+  const fix = (o, pre) => { const k = ES.norm(o.ref); if (!o.ref || seen.has(k) || (!d.linked && clash(o))) o.ref = nextName(doc, pre, seen); seen.add(ES.norm(o.ref)); };
+  for (const g of d.groups) { if (g.rcd) fix(g, '-FI'); for (const c of g.circs) fix(c, c.ch === 'gG' ? '-FU' : '-FA'); }
+}
+// rozvaděč → přístroje: chybějící jističe / chrániče přidá (na lištu DIN za předchozí přístroj, do schématu vedle),
+// přístroje obvodů, které z rozvaděče zmizely, odebere. Platí jen pro propojený rozvaděč (d.linked).
+const DEV_KINDS = new Set(['breaker', 'rcd', 'fuse']);
+function schemaPlace(doc, it, near) {
+  const box = i => { const b = ES.bboxOf(i); return b; }, others = doc.items.filter(i => i !== it && !ES.WIRE.has(i.type) && i.type !== ES.NODE);
+  const fits = (x, y) => { it.n[8] = x; it.n[9] = y; const b = box(it); return others.every(o => { const q = box(o); return b[2] + 6 <= q[0] || b[0] >= q[2] + 6 || b[3] + 6 <= q[1] || b[1] >= q[3] + 6; }); };
+  let x0 = near ? near.n[8] : 0, y0 = near ? near.n[9] : 0;
+  if (!near && others.length) { y0 = Math.max(...others.map(o => box(o)[3])) + 30; }
+  for (let k = 1; k < 400; k++) { const x = Math.round((x0 + k * 30) / 3) * 3; if (fits(x, y0)) return; }
+  fits(x0, y0 + 60);
+}
+function syncDevices(doc) {
+  const d = doc.dist, R = ES.Real; if (!d || !d.linked || !R) return 0;
+  ensureRefs(doc);
+  const byRef = new Map(); for (const it of doc.items) { const k = ES.getDef(it.type).kind; if (DEV_KINDS.has(k) || k === 'mswitch' || k === 'mstarter') { const nm = ES.norm(it.t[0]); if (nm && !byRef.has(nm)) byRef.set(nm, it); } }
+  const want = new Set(); let changed = 0, prev = [...byRef.values()].find(it => ES.getDef(it.type).kind === 'mswitch') || null;
+  const ph3 = d.sup.ph === 3;
+  const make = (code, name, props) => { const it = ES.newItem(code, 0, 0); it.t[0] = name; setProps(it, props); doc.items.push(it); schemaPlace(doc, it, prev); R.railPlace(doc, it.uid, prev && prev.uid, !prev); changed++; return it; };
+  for (const g of d.groups) {
+    if (!g.rcd) prev = null; // obvody bez chrániče: vlastní lišta (jinak by patřily k chrániči nalevo)
+    if (g.rcd) { const k = ES.norm(g.ref); want.add(k); let it = byRef.get(k); if (!it) { it = make(g.rcd.poles >= 4 && ph3 ? 20006 : 20005, g.ref, { In: g.rcd.In, idn: g.rcd.idn, typ: g.rcd.typ }); byRef.set(k, it); } prev = it; }
+    for (const c of g.circs) {
+      const k = ES.norm(c.ref); want.add(k); let it = byRef.get(k);
+      if (!it) { const three = c.ph === '3f' && ph3, fuse = c.ch === 'gG'; it = make(fuse ? (three ? 5001 : 5008) : (three ? 6009 : 6010), c.ref, fuse ? { In: c.In, p: c.name } : { r: c.ch + c.In, p: c.name }); byRef.set(k, it); }
+      prev = it;
+    }
+  }
+  for (const k of d.devs || []) if (!want.has(k)) {
+    const it = byRef.get(k); if (!it || !DEV_KINDS.has(ES.getDef(it.type).kind)) continue;
+    const g = R.scene(doc).devs.find(x => x.items.includes(it)), geo = g && { uid: g.uid, x: g.x, y: g.y, w: g.w, h: g.h };
+    doc.items = doc.items.filter(i => i !== it); doc.real.wires = doc.real.wires.filter(w => w.a[0] !== it.uid && w.b[0] !== it.uid); delete doc.real.pos[it.uid]; delete doc.real.col[it.uid];
+    if (geo) R.railClose(doc, geo); changed++;
+  }
+  d.devs = [...want];
+  syncToDoc(doc);
+  return changed;
+}
+// po přesunu obvodu v rozvaděči: přístroj se přesune na liště za přístroj předchozího obvodu (nebo chrániče)
+function moveDevice(doc, ref) {
+  const d = doc.dist, R = ES.Real; if (!d || !d.linked || !R) return;
+  const order = []; for (const g of d.groups) { if (g.rcd && g.ref) order.push(g.ref); for (const c of g.circs) if (c.ref) order.push(c.ref); }
+  const i = order.findIndex(r => ES.norm(r) === ES.norm(ref)); if (i < 0) return;
+  const find = r => doc.items.find(it => ES.norm(it.t[0]) === ES.norm(r) && DEV_KINDS.has(ES.getDef(it.type).kind));
+  const it = find(ref); if (!it) return;
+  let pr = null; for (let k = i - 1; k >= 0 && !pr; k--) pr = find(order[k]);
+  if (!pr) pr = doc.items.find(x => ES.getDef(x.type).kind === 'mswitch') || null;
+  const g = R.scene(doc).devs.find(x => x.items.includes(it)); if (!g) return;
+  const geo = { uid: g.uid, x: g.x, y: g.y, w: g.w, h: g.h };
+  delete doc.real.pos[it.uid]; R.railClose(doc, geo); R.railPlace(doc, it.uid, pr && pr.uid);
 }
 // popisy a jmenovité hodnoty z rozvaděče zpět k přístrojům ve schématu / realitě
 function syncToDoc(doc) {
@@ -374,6 +457,8 @@ function toDoc(doc, d, mode, opt) {
   const R = ES.Real; if (!R) throw new Error('chybí modul reality');
   if (!doc.real) doc.real = ES.emptyReal();
   if (mode === 'replace') { doc.items = []; doc.real = ES.emptyReal(); doc.pcb = null; }
+  if (mode !== 'replace') d.linked = false; // přidání vedle: označení se nesmí krýt se stávajícími přístroji
+  ensureRefs(doc, d);
   const ph3 = d.sup.ph === 3, PH = ph3 ? ['L1', 'L2', 'L3'] : ['L1'];
   // posun vedle stávajícího zapojení
   let sx = 0, rx = 0;
@@ -400,7 +485,7 @@ function toDoc(doc, d, mode, opt) {
     PH.forEach((p, i) => W(src[i][0], src[i][1], M, i, p)); W(nSrc[0], nSrc[1], M, nIn, 'N');
     src = PH.map((p, i) => [M, lOut(i)]); nSrc = [M, nOut]; y += 21;
   }
-  const Q0 = add(ph3 ? 2004 : 2007, '-Q0', 0, y, it => P(it, { In: d.mainSw || d.sup.mainIn }));
+  const Q0 = add(ph3 ? 2004 : 2007, doc.items.some(it => ES.norm(it.t[0]) === 'Q0') ? nextName(doc, '-Q') : '-Q0', 0, y, it => P(it, { In: d.mainSw || d.sup.mainIn }));
   PH.forEach((p, i) => W(src[i][0], src[i][1], Q0, i, p));
   const bus = PH.map((p, i) => [Q0, PH.length + i]);
   // --- skupiny a obvody: chránič nahoře, pod ním jističe, pod nimi spotřebiče
@@ -410,7 +495,7 @@ function toDoc(doc, d, mode, opt) {
   if (full) { realRows[0].push(X0, FA0); if (M) realRows[0].push(M); }
   const din = [Q0], blocks = [[Q0]];
   for (const g of d.groups) {
-    const blk = []; blocks.push(blk);
+    const blk = []; blk.own = !g.rcd; blocks.push(blk);
     let gsrc = bus, gN = nSrc, gx = x;
     if (g.rcd) {
       ki++; const four = g.rcd.poles >= 4 && ph3;
@@ -460,7 +545,7 @@ function toDoc(doc, d, mode, opt) {
   const railAt = y => { const cy = y + 44; if (!rails.some(q => q.y === cy)) rails.push({ x: rx, y: cy, w: ROWM * MOD + 2 * RM }); return cy; };
   for (const b of blocks.filter(b => b.length)) {
     const need = b.reduce((n, it) => n + mods(it), 0);
-    if (used && used + need > ROWM && need <= ROWM) { ry += PITCH; used = 0; }
+    if (used && ((used + need > ROWM && need <= ROWM) || b.own)) { ry += PITCH; used = 0; }
     for (const it of b) { const m = mods(it); if (used + m > ROWM && used) { ry += PITCH; used = 0; } const cy = railAt(ry); rpos[it.uid] = [rx + RM + used * MOD, cy - hOf(it) / 2]; used += m; }
   }
   let lx = rx, ly = ry + 220, rowH = 0;
@@ -471,6 +556,7 @@ function toDoc(doc, d, mode, opt) {
   const TY = { N: 4009, PE: 4010 };
   const join = conn.map(([a, ti, b, tj, pot]) => [ES.termsOf(a)[ti], ES.termsOf(b)[tj], TY[pot] || 4000]);
   const rr = full ? R.rerouteSchema(doc, join) : null;
+  d.linked = true; d.devs = [...d.groups.filter(g => g.rcd && g.ref).map(g => ES.norm(g.ref)), ...allCircs(d).filter(c => c.ref).map(c => ES.norm(c.ref))];
   return { full, rails: rails.length, items: items.length, wires: conn.length, schemaWires: rr && rr.wires, failed: rr && rr.failed, spd: !!d.sup.spd };
 }
 
@@ -651,5 +737,5 @@ function draw(c, d, L, opt) {
   c.restore();
 }
 
-ES.Dist = { toDoc, props, setProps, devInfo, ratingText, FUSE_COL, fromDoc, syncToDoc, labels, pickCable, loadKind, IN, CS, IZ, METHODS, KINDS, KIND_ORDER, TEMPLATES, ROWS, empty, newRcd, newGroup, newCirc, allCircs, calc, design, balance, template, toFile, fromFile, hasData, layout, hitTest, draw, cableTxt, cores, ibOf, izOf, dUof, rcdNo, fmt };
+ES.Dist = { moveDevice, nextName, ensureRefs, syncDevices, toDoc, props, setProps, devInfo, ratingText, FUSE_COL, fromDoc, syncToDoc, labels, pickCable, loadKind, IN, CS, IZ, METHODS, KINDS, KIND_ORDER, TEMPLATES, ROWS, empty, newRcd, newGroup, newCirc, allCircs, calc, design, balance, template, toFile, fromFile, hasData, layout, hitTest, draw, cableTxt, cores, ibOf, izOf, dUof, rcdNo, fmt };
 })(typeof window !== "undefined" ? window : globalThis);

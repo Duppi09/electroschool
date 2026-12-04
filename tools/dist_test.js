@@ -66,4 +66,31 @@ if (ES.Real) { const d = D.template('rd'), doc = { items: [], trailer: ES.DEFAUL
   const sc = ES.Real.scene(doc), onr = sc.devs.map(g => ES.Real.onRail(g, doc.real.rails));
   ok(doc.real.rails.length === Object.keys(rows).length && onr.every(i => i >= 0), 'lišty DIN: ' + doc.real.rails.length + ', všechny přístroje na nich sedí');
   const back = ES.parseCad(ES.serializeCad(doc)); ok(back.real.rails.length === doc.real.rails.length && back.real.rails[1].y === doc.real.rails[1].y, 'lišty přežijí uložení do .cad'); }
+// 11) lišty: prodloužení, přimknutí k sousedovi, synchronizace rozvaděč ⇄ realita, jedinečná označení
+if (ES.Real) {
+  const RL = ES.Real, d = D.template('byt'), doc = { items: [], trailer: ES.DEFAULT_TRAILER, real: ES.emptyReal(), dist: d }; D.toDoc(doc, d, 'replace');
+  const names = () => doc.items.map(i => ES.norm(i.t[0])), uniq = () => new Set(names()).size === names().length;
+  const sc = () => RL.scene(doc), dev = ref => sc().devs.find(g => ES.norm(g.name) === ES.norm(ref));
+  // rozvaděč zpět z nezapojených přístrojů na lištách: skupiny podle lišt
+  const back = D.fromDoc(doc, null).dist;
+  const again = D.fromDoc(doc, d).dist; ok(D.allCircs(again).every(c => c.kind === D.allCircs(d).find(x => x.ref === c.ref).kind), 'opakované převzetí nezapojených přístrojů zachová druh obvodů');
+  ok(back.groups.filter(g => g.rcd).map(g => g.ref + ':' + g.circs.length).join() === d.groups.filter(g => g.rcd).map(g => g.ref + ':' + g.circs.length).join(), 'nezapojené přístroje na lištách → rozvaděč: jističe patří k chrániči nalevo na téže liště (' + back.groups.map(g => (g.ref || 'bez') + ':' + g.circs.length).join(', ') + ')');
+  // přidání obvodu do 1. skupiny → nový jistič hned za posledním jističem skupiny, ostatní se odsunou, lišta se prodlouží
+  const g1 = d.groups[0], last = g1.circs[g1.circs.length - 1], before = dev(last.ref), rail = RL.onRail(before, doc.real.rails), w0 = doc.real.rails[rail].w;
+  const nc = D.newCirc('socket', 'Zásuvky – předsíň', 1000); nc.ref = D.nextName(doc, '-FA'); g1.circs.push(nc); D.syncDevices(doc);
+  const ng = dev(nc.ref), lastRow = sc().devs.filter(g => RL.onRail(g, doc.real.rails) === rail);
+  ok(ng && RL.onRail(ng, doc.real.rails) === rail && Math.abs(ng.x - (before.x + before.w)) < 0.01 && doc.real.rails[rail].w >= Math.max(...lastRow.map(g => g.x + g.w)) - doc.real.rails[rail].x + RL.RAIL_M - 0.01 && uniq(),
+    'nový obvod v rozvaděči → jistič ' + nc.ref + ' na liště hned za ' + last.ref + ' (lišta ' + w0 + ' → ' + doc.real.rails[rail].w + ' mm), označení jedinečná');
+  // přesah přes lištu: žádné překrytí
+  const ov = sc().devs.filter(g => RL.onRail(g, doc.real.rails) === rail).sort((a, b) => a.x - b.x); ok(ov.every((g, i) => !i || g.x >= ov[i - 1].x + ov[i - 1].w - 0.01), 'přístroje na liště se nepřekrývají');
+  // smazání obvodu → jistič zmizí a sousedé se přisunou
+  const del = g1.circs[0], dx = dev(del.ref).x, nxt = dev(g1.circs[1].ref); g1.circs.shift(); D.syncDevices(doc);
+  ok(!dev(del.ref) && Math.abs(dev(g1.circs[0].ref).x - dx) < 0.01, 'smazaný obvod → jistič zmizí z lišty, sousedé se přisunou');
+  // přichycení: přetažení jističe za konec plné lišty → lišta se prodlouží; mezera 9 mm se zavře
+  const ext = RL.snapToRail(sc().devs, doc.real.rails, [{ g: dev(g1.circs[0].ref), x: doc.real.rails[rail].x + doc.real.rails[rail].w + 20, y: dev(g1.circs[0].ref).y }], new Set([dev(g1.circs[0].ref).uid]));
+  ok(ext && ext.ext.w > doc.real.rails[rail].w, 'puštění za koncem lišty → lišta se prodlouží (' + doc.real.rails[rail].w + ' → ' + (ext && ext.ext.w) + ' mm)');
+  const A = dev(g1.circs[1].ref), Bn = sc().devs.filter(g => RL.onRail(g, doc.real.rails) === rail).sort((a, b) => a.x - b.x).slice(-1)[0];
+  const sn = RL.snapToRail(sc().devs, doc.real.rails, [{ g: A, x: Bn.x + Bn.w + 9, y: A.y }], new Set([A.uid]));
+  ok(sn && Math.abs(sn.pos.get(A.uid)[0] - (Bn.x + Bn.w)) < 0.01, 'puštění 9 mm od souseda → přimkne se těsně k němu');
+}
 print(fails ? fails + ' CHYB' : 'VŠE OK');

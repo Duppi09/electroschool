@@ -232,10 +232,15 @@ jistič, kabel, průřez, délka, uložení). Jednopólové schéma se z něj kr
 - **⇢ Na lišty DIN** (opačný směr) – hlavní vypínač, chrániče a jističe z rozvaděče se rozmístí na lišty DIN v Realitě
   (řada 12 modulů, skupina chrániče pohromadě) s označením, jmenovitými hodnotami a popisy obvodů – bez vodičů a spotřebičů.
   Zapojení se dělá ručně; **⇢ Rozvaděč** pak z hotového zapojení znovu vytvoří jednopólové schéma.
-- **Lišty DIN v Realitě:** po převodu z rozvaděče se kreslí skutečné lišty (TS 35, řada 12 modulů). Modulární přístroje se
-  při přesunu (i při vložení z palety) magneticky přichytí na nejbližší lištu – středem na lištu, po modulech 18 mm k sousedům,
-  bez překrytí (obsazené místo → nejbližší volné). Při tažení se lišta zvýrazní s ryskami modulů. **+ Lišta DIN** přidá lištu,
-  klik na lištu = výběr, tažení = přesun i s přístroji, dvojklik = délka (6–24 modulů), ⌫ = smazat. Lišty se ukládají do `.cad`.
+- **Lišty DIN v Realitě:** po převodu z rozvaděče se kreslí skutečné lišty (TS 35). Modulární přístroj se při přesunu
+  i vložení magneticky přichytí na nejbližší lištu (střed na lištu, mřížka 9 mm) a přimkne k sousedovi (mezera do 18 mm
+  se zavře), na obsazeném místě skočí na nejbližší volné. Když se na lištu nevejde, **lišta se prodlouží**. Přístroj puštěný
+  mimo lištu dostane vlastní lištu. Smazaný přístroj – sousedé se přisunou. **+ Lišta DIN**, klik = výběr, tažení = přesun
+  i s přístroji, dvojklik = délka, ⌫ = smazat. Lišty se ukládají do `.cad`.
+- **Propojení Rozvaděč ⇄ Realita ⇄ Schéma (průběžně):** nový obvod / chránič v Rozvaděči se hned objeví na liště za
+  předchozím přístrojem (ostatní se odsunou) i ve Schématu, smazaný zmizí, přesun ← → přesune i přístroj na liště. Při
+  návratu do záložky Rozvaděč se převezmou změny z Reality: přidané, odebrané a přesunuté přístroje (jistič patří
+  k chrániči nalevo na téže liště, obvody bez chrániče mají vlastní lištu). Označení (-FA…, -FI…) jsou vždy jedinečná.
 - Barvy: jističe se podle norem barevně neoznačují (ČSN EN 60898-1 předepisuje natištěnou charakteristiku a In, např. B16);
   barevný terčík podle jmenovitého proudu mají pojistkové vložky D / D0 (ČSN EN 60269-3) – v Realitě se tak i kreslí.
 

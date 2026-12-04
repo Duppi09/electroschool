@@ -716,6 +716,58 @@ function railPaint(c, x, y, w, hot) {
   if (hot) { c.save(); c.strokeStyle = '#0a66e8'; c.lineWidth = 1.2; c.setLineDash(hot === 'sel' ? [2.5, 1.6] : []); c.strokeRect(x - 1.5, y - 1.5, w + 3, RAIL_H + 3); c.restore(); }
 }
 function onRail(g, rails) { const cy = g.y + g.h / 2; return (rails || []).findIndex(q => Math.abs(q.y - cy) < 1.01 && g.x >= q.x - 0.5 && g.x + g.w <= q.x + q.w + 0.5); }
+// šířka přístroje v jednotkách 9 mm (půl modulu) – mřížka pro přichycení na lištu
+const SNAPU = 9, units = w => Math.max(1, Math.ceil(w / SNAPU - 0.01));
+// přichycení na lištu: nejbližší volné místo (i za koncem lišty – lišta se prodlouží), mezera do 18 mm k sousedovi se zavře.
+// movers = [{g, x, y}] (požadovaná poloha levého horního rohu), anchor = první; vrací {rail, pos: Map(uid → [x, y]), ext: {x, w}} nebo null
+function snapToRail(devs, rails, movers, skip) {
+  if (!rails || !rails.length || !movers.length) return null;
+  const A = movers[0], cy = A.y + A.g.h / 2, cx = A.x + A.g.w / 2;
+  let best = -1, bd = 1e9;
+  rails.forEach((q, i) => { const dy = Math.abs(q.y - cy); if (dy < 32 && cx > q.x - 70 && cx < q.x + q.w + 70 && dy < bd) { bd = dy; best = i; } });
+  if (best < 0) return null;
+  const q = rails[best], x0 = q.x + RAIL_M, n = Math.round((q.w - 2 * RAIL_M) / SNAPU);
+  const rel = movers.map(m => [m, Math.round((m.x - A.x) / SNAPU), units(m.g.w)]);
+  const lo = Math.min(...rel.map(r => r[1])), hi = Math.max(...rel.map(r => r[1] + r[2]));
+  const busy = devs.filter(g => !skip.has(g.uid) && onRail(g, rails) === best).map(g => [Math.round((g.x - x0) / SNAPU), Math.round((g.x - x0) / SNAPU) + units(g.w)]);
+  const free = s => rel.every(([, o, m]) => busy.every(([a, b]) => s + o + m <= a || s + o >= b));
+  const want = Math.round((A.x - x0) / SNAPU);
+  let s = null; for (let k = 0; k <= 400 && s === null; k++) for (const t of k ? [want + k, want - k] : [want]) if (free(t)) { s = t; break; }
+  if (s === null) return null;
+  // magneticky k sousedům: mezera do 2 jednotek (18 mm) se zavře
+  const left = Math.max(-1e9, ...busy.filter(([, b]) => b <= s + lo).map(([, b]) => b)), right = Math.min(1e9, ...busy.filter(([a]) => a >= s + hi).map(([a]) => a));
+  if (s + lo - left > 0 && s + lo - left <= 2) s = left - lo; else if (right - (s + hi) > 0 && right - (s + hi) <= 2) s = right - hi;
+  if (busy.length === 0 && s + lo !== 0 && Math.abs(s + lo) <= 2) s = -lo;
+  const pos = new Map(); for (const [m, o] of rel) pos.set(m.g.uid, [x0 + (s + o) * SNAPU, q.y - m.g.h / 2]);
+  // prodloužení lišty, když přístroje přesahují
+  let ex = q.x, ew = q.w; const L = x0 + (s + lo) * SNAPU, Rr = x0 + (s + hi) * SNAPU;
+  if (L < ex + RAIL_M) { ew += ex + RAIL_M - L; ex = L - RAIL_M; }
+  if (Rr > ex + ew - RAIL_M) ew = Rr + RAIL_M - ex;
+  ew = 2 * RAIL_M + Math.ceil((ew - 2 * RAIL_M) / MODW - 0.01) * MODW;
+  return { rail: best, pos, ext: { x: ex, w: ew } };
+}
+// nový přístroj na lištu za přístroj afterUid (ostatní za ním se odsunou, lišta se prodlouží); bez lišty se vytvoří nová
+function railPlace(doc, uid, afterUid, newRail) {
+  const r = doc.real; r.rails = r.rails || [];
+  delete r.pos[uid];
+  let sc = scene(doc), g = sc.devs.find(d => d.uid === uid); if (!g) return;
+  let A = afterUid ? sc.devs.find(d => d.uid === afterUid) : null, ri = A ? onRail(A, r.rails) : -1;
+  if (ri < 0) {
+    ri = newRail ? -1 : r.rails.length - 1;
+    if (ri < 0) { const others = sc.devs.filter(d => d.uid !== uid); const y = others.length ? Math.max(...others.map(d => d.y + d.h)) + 80 : 44, x = others.length ? Math.min(...others.map(d => d.x)) : 0; r.rails.push({ x, y, w: 12 * MODW + 2 * RAIL_M }); ri = r.rails.length - 1; }
+    const on = sc.devs.filter(d => d.uid !== uid && onRail(d, r.rails) === ri); A = on.length ? on.reduce((a, b) => (b.x > a.x ? b : a)) : null;
+  }
+  const q = r.rails[ri], at = A ? A.x + A.w : q.x + RAIL_M;
+  for (const d of sc.devs) if (d.uid !== uid && onRail(d, r.rails) === ri && d.x >= at - 0.5) r.pos[d.uid][0] += g.w;
+  r.pos[uid] = [at, q.y - g.h / 2];
+  let end = at + g.w; for (const d of sc.devs) if (d.uid !== uid && onRail(d, r.rails) === ri) end = Math.max(end, r.pos[d.uid][0] + d.w);
+  if (end > q.x + q.w - RAIL_M) q.w = 2 * RAIL_M + Math.ceil((end - q.x - RAIL_M) / MODW - 0.01) * MODW;
+}
+// odebraný přístroj: sousedé napravo na stejné liště se přisunou
+function railClose(doc, g) {
+  const r = doc.real, ri = onRail(g, r.rails); if (ri < 0) return;
+  for (const d of scene(doc).devs) if (d.uid !== g.uid && onRail(d, r.rails) === ri && d.x >= g.x + g.w - 0.5) r.pos[d.uid][0] -= g.w;
+}
 function drawRails(c, devs, rails, opt) {
   opt = opt || {};
   (rails || []).forEach((q, i) => {
@@ -1048,5 +1100,5 @@ function colorCheck(doc, std) {
   return bad;
 }
 
-ES.Real = { DIN, onRail, RAIL_H, MODW, RAIL_M, rerouteSchema, routeLinks, NORMS, normColor, colorCheck, wireFunc, WCOL, WNAME, PRESETS, devices, famOf, layout, scene, wirePts, routes, drawWire, drawDevice, drawScene, stateOf, termName, wiresFromSchema, compare, schemaFromReal, placeInSchema, presetDevice, isReal, colorFor };
+ES.Real = { snapToRail, railPlace, railClose, SNAPU, DIN, onRail, RAIL_H, MODW, RAIL_M, rerouteSchema, routeLinks, NORMS, normColor, colorCheck, wireFunc, WCOL, WNAME, PRESETS, devices, famOf, layout, scene, wirePts, routes, drawWire, drawDevice, drawScene, stateOf, termName, wiresFromSchema, compare, schemaFromReal, placeInSchema, presetDevice, isReal, colorFor };
 })(typeof window !== 'undefined' ? window : globalThis);
