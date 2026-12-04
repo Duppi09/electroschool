@@ -77,7 +77,7 @@ function footprint(it, pcb, nets) {
   if (!pads.length) return null;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const q of pads) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
-  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, padD = Math.max(1.8, dr + 1.1);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, padD = Math.max(2.0, dr + 1.1);
   pads.forEach((q, i) => { q.x -= cx; q.y -= cy; q.d = dr; q.r = padD / 2; q.sq = i === 0; });
   // obrys pro osazovací potisk
   const w = x1 - x0, h = y1 - y0; let box;
@@ -124,11 +124,17 @@ function scene(doc) {
 const snapG = v => Math.round(v / G) * G;
 // Doplní polohy nově přidaných součástek (rozmístění podle schématu), smaže zaniklé.
 function sync(doc) {
-  if (!doc.pcb) doc.pcb = empty('m');
+  let fresh = false;
+  if (!doc.pcb) doc.pcb = empty('s');
+  if (!Object.keys(doc.pcb.pos).length && !doc.pcb.tracks.length) fresh = true;
   const pcb = doc.pcb, nets = netsOf(doc), live = new Set();
   const todo = [];
   for (const it of doc.items) { const f = footprint(it, pcb, nets); if (!f) continue; live.add(String(it.uid)); if (!pcb.pos[it.uid]) todo.push(f); }
   for (const k of Object.keys(pcb.pos)) if (!live.has(k)) { delete pcb.pos[k]; delete pcb.fp[k]; }
+  if (fresh && todo.length) { // nová deska: nejmenší velikost, na kterou se všechno vejde
+    for (const k of ['s', 'm', 'l']) { Object.assign(pcb, { size: k, W: SIZES[k].W, H: SIZES[k].H }); if (!placeAll(doc)) break; }
+    pcb._fresh = true; return todo.length;
+  }
   if (todo.length) placeAll(doc, todo);
   return todo.length;
 }
@@ -431,7 +437,84 @@ function routePair(doc, a, b) {
 }
 
 // ---------------------------------------------------------------- kreslení
-const COL = { board: '#2f6b3c', boardEdge: '#1e4a28', cu: '#d08a3c', cuSel: '#4c9bff', hole: '#1b1b1b', silk: '#f4f4f0', rat: '#ffd23f', bad: '#ff3b30' };
+const COL = { mask: '#1f6a3a', maskEdge: '#123f22', trace: '#3f9a58', cu: '#c9823a', pad: '#d9b25a', padEdge: '#a8822e', hole: '#151515', silk: '#f6f6f2', rat: 'rgba(255,214,80,.85)', bad: '#ff3b30', sel: '#5ab0ff', fr4: '#5a4a2c' };
+const BANDS = ['#111', '#7a4a22', '#d62d20', '#f08a1c', '#f2d21b', '#2e9e44', '#2b6fd6', '#8e44ad', '#8d8d8d', '#f4f4f4'];
+function resBands(v) { // 4 proužky: 1. a 2. číslice, násobitel, zlatá tolerance
+  v = Math.max(1, Math.round(v)); let e = 0; while (v >= 100) { v /= 10; e++; } v = Math.round(v); if (v >= 100) { v /= 10; e++; }
+  const d1 = Math.floor(v / 10) % 10, d2 = v % 10; return v < 10 ? [BANDS[v], BANDS[0], BANDS[Math.max(0, e - 1)] || BANDS[0], '#c9a227'] : [BANDS[d1], BANDS[d2], BANDS[e] || BANDS[0], '#c9a227'];
+}
+function rrect(c, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function sTxt(c, s, x, y, size, col, align, bold) { c.font = (bold ? '700 ' : '600 ') + size + 'px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif'; c.textAlign = align || 'center'; c.textBaseline = 'middle'; c.fillStyle = col; c.fillText(s, x, y); }
+// pouzdro součástky při pohledu shora (místní souřadnice, ploše v ose x)
+function drawBody(c, f) {
+  const d = ES.getDef(f.it.type), sub = d.sub, P = f.pads, b = f.box, x0 = Math.min(...P.map(q => q.x)), x1 = Math.max(...P.map(q => q.x));
+  const lead = () => { c.strokeStyle = '#b9bcc2'; c.lineWidth = 0.55; c.beginPath(); c.moveTo(P[0].x, 0); c.lineTo(P[P.length - 1].x, 0); c.stroke(); };
+  const shade = (x, y, w, h, top, bot) => { const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, top); g.addColorStop(1, bot); return g; };
+  c.save(); c.lineWidth = 0.15; c.strokeStyle = 'rgba(0,0,0,.55)';
+  if (b.type === 'axial') {
+    lead(); const w = b.w, h = sub === 'res' ? 2.3 : 2.1;
+    let body = '#d9c49a'; if (sub === 'diode') body = '#c9622b'; if (sub === 'zener') body = '#d9822b'; if (sub === 'ind') body = '#2f7d4a'; if (sub === 'fuse') body = '#cfd6dc'; if (sub === 'reed') body = 'rgba(220,240,255,.75)';
+    c.fillStyle = shade(0, -h / 2, w, h, body, body); rrect(c, -w / 2, -h / 2, w, h, sub === 'res' ? 0.9 : 0.5); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.28)'; rrect(c, -w / 2 + 0.3, -h / 2 + 0.25, w - 0.6, h * 0.3, 0.3); c.fill();
+    if (sub === 'res') { const bs = resBands(ES.Elec.si(f.it.t[6], 1000)), st = w / 6.5; bs.forEach((col, i) => { c.fillStyle = col; c.fillRect(-w / 2 + st * (i < 3 ? 1 + i : 4.6), -h / 2, st * 0.55, h); }); }
+    if (sub === 'diode' || sub === 'zener') { c.fillStyle = sub === 'diode' ? '#e8e8e8' : '#111'; const kx = (f.base.lab && f.base.lab[1] === 'K') ? w / 2 - 0.9 : -w / 2 + 0.3; c.fillRect(kx, -h / 2, 0.6, h); }
+    if (sub === 'fuse') { c.fillStyle = '#9aa4ad'; c.fillRect(-w / 2, -h / 2, 1.6, h); c.fillRect(w / 2 - 1.6, -h / 2, 1.6, h); c.strokeStyle = '#555'; c.lineWidth = 0.15; c.beginPath(); c.moveTo(-w / 2 + 1.6, 0); c.lineTo(w / 2 - 1.6, 0); c.stroke(); }
+  } else if (b.type === 'circle') {
+    const r = b.r;
+    let top = '#333', bot = '#111';
+    if (sub === 'led' || sub === 'rgb') { const L = ES.Elec.LEDC[parseInt(f.it.t[4]) || 0] || ES.Elec.LEDC[0]; top = sub === 'rgb' ? '#f4f4f4' : L[1]; bot = sub === 'rgb' ? '#bbb' : L[1]; }
+    if (sub === 'ecap') { top = '#2c4f9e'; bot = '#1b336b'; }
+    if (sub === 'ldr') { top = '#e7a94a'; bot = '#b9792a'; }
+    if (sub === 'ntc') { top = '#222'; bot = '#000'; }
+    if (sub === 'phtr') { top = '#333'; bot = '#111'; }
+    const g = c.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.1, 0, 0, r); g.addColorStop(0, top); g.addColorStop(1, bot);
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill(); c.stroke();
+    if (f.flat) { c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(r * 0.82, -r * 0.6, r * 0.18, r * 1.2); }
+    if (sub === 'ecap') { c.fillStyle = '#b8c3d8'; c.beginPath(); c.arc(0, 0, r, Math.PI * 0.32, Math.PI * 0.68 + 0.001, false); c.lineTo(0, 0); c.closePath(); c.fill(); sTxt(c, '−', 0, r * 0.62, r * 0.45, '#1b336b', 'center', true); sTxt(c, '+', P[0].x, -r * 0.55, r * 0.45, '#fff', 'center', true); }
+    if (sub === 'ldr') { c.strokeStyle = '#7a3a12'; c.lineWidth = 0.25; c.beginPath(); for (let i = -2; i <= 2; i++) { c.moveTo(-r * 0.6, i * r * 0.22); c.lineTo(r * 0.6, i * r * 0.22); } c.stroke(); }
+    if (sub === 'buzz') { c.fillStyle = '#000'; c.beginPath(); c.arc(0, 0, r * 0.18, 0, 7); c.fill(); sTxt(c, '+', P[0].x, -r * 0.6, 1.6, '#ddd', 'center', true); }
+    if (sub === 'led' || sub === 'rgb') { c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.arc(-r * 0.35, -r * 0.35, r * 0.25, 0, 7); c.fill(); }
+  } else if (b.type === 'to92') {
+    const w = b.w; c.fillStyle = shade(0, -w / 2, w, w, '#3a3a3a', '#141414'); c.beginPath(); c.moveTo(-w / 2, 1.2); c.lineTo(w / 2, 1.2); c.arc(0, 1.2, w / 2, 0, Math.PI, true); c.closePath(); c.fill(); c.stroke();
+    sTxt(c, sub === 'pnp' ? 'BC557' : sub === 'nmos' ? '2N7000' : 'BC547', 0, -0.6, 0.9, '#bbb');
+  } else if (b.type === 'to220') {
+    const w = b.w; c.fillStyle = '#b8bec6'; c.fillRect(-w / 2, -3.2, w, 1.8); c.fillStyle = shade(0, -1.6, w, 4.6, '#333', '#111'); c.fillRect(-w / 2, -1.6, w, 4.6); c.strokeRect(-w / 2, -1.6, w, 4.6);
+    sTxt(c, sub === 'reg' ? '7805' : 'IRLZ44N', 0, 0.5, 1.1, '#ccc');
+  } else if (f.base.lay === 'dip') {
+    const ys = P.map(q => q.y), xs = P.map(q => q.x), w = Math.max(...xs) - Math.min(...xs) - 1.6, h = Math.max(...ys) - Math.min(...ys) + 2.2;
+    c.fillStyle = shade(0, -h / 2, w, h, '#2e2e2e', '#151515'); rrect(c, -w / 2, -h / 2, w, h, 0.4); c.fill(); c.stroke();
+    c.fillStyle = '#444'; c.beginPath(); c.arc(0, -h / 2, 0.9, 0, Math.PI); c.fill(); c.beginPath(); c.arc(-w / 2 + 1, -h / 2 + 1, 0.35, 0, 7); c.fill();
+    const lbl = sub === 'gate' ? (f.pkg.split(' ')[1] || '') : sub === 'opto' ? 'PC817' : '';
+    if (sub === 'seg7') { c.strokeStyle = '#444'; c.lineWidth = 0.7; const s = Math.min(w, h) * 0.32; c.beginPath(); c.moveTo(-s / 2, -s); c.lineTo(s / 2, -s); c.lineTo(s / 2, s); c.lineTo(-s / 2, s); c.closePath(); c.moveTo(-s / 2, 0); c.lineTo(s / 2, 0); c.stroke(); }
+    else if (lbl) { c.save(); c.rotate(h > w ? Math.PI / 2 : 0); sTxt(c, lbl, 0, 0, Math.min(1.4, Math.max(w, h) / 6), '#bdbdbd'); c.restore(); }
+  } else if (f.base.lay === 'relay') {
+    const xs = P.map(q => q.x), ys = P.map(q => q.y), X0 = Math.min(...xs) - 2.2, X1 = Math.max(...xs) + 2.2, Y0 = Math.min(...ys) - 2.6, Y1 = Math.max(...ys) + 2.6;
+    c.fillStyle = shade(0, Y0, X1 - X0, Y1 - Y0, '#2f6fd6', '#1d4fa6'); rrect(c, X0, Y0, X1 - X0, Y1 - Y0, 0.6); c.fill(); c.stroke();
+    sTxt(c, 'SRD-05VDC', (X0 + X1) / 2 + 2, (Y0 + Y1) / 2 - 1.2, 1.5, '#e8f0ff', 'center', true); sTxt(c, 'SONGLE', (X0 + X1) / 2 + 2, (Y0 + Y1) / 2 + 1.2, 1.1, '#bcd0f5');
+  } else if (f.base.lay === 'module') {
+    const xs = P.map(q => q.x), ys = P.map(q => q.y), X0 = Math.min(...xs) - 2, X1 = Math.max(...xs) + 2, Y0 = Math.min(...ys) - 2.2, Y1 = Math.max(...ys) + 2.2;
+    c.fillStyle = shade(0, Y0, X1 - X0, Y1 - Y0, '#2459b8', '#173f88'); rrect(c, X0, Y0, X1 - X0, Y1 - Y0, 0.6); c.fill(); c.stroke();
+    const cx = (X0 + X1) / 2, cy = (Y0 + Y1) / 2, rr = Math.min(X1 - X0, Y1 - Y0) * 0.28;
+    c.fillStyle = '#2a2a2a'; c.fillRect(cx - rr, cy - rr, rr * 2, rr * 2); c.fillStyle = '#b07a3a'; c.beginPath(); c.arc(cx, cy, rr * 0.7, 0, 7); c.fill();
+    c.fillStyle = '#111'; c.fillRect(cx + rr * 1.4, cy - rr * 0.5, rr * 0.9, rr); sTxt(c, f.pkg.replace('modul ', ''), cx, Y0 + 1.6, 1.3, '#e8f0ff', 'center', true);
+  } else if (b.type === 'term' || f.base.out === 'term') {
+    const w = x1 - x0 + 5.08, X0 = x0 - 2.54; c.fillStyle = shade(0, -4.6, w, 7.4, '#2f9e5a', '#1c7a40'); rrect(c, X0, -4.6, w, 7.4, 0.4); c.fill(); c.stroke();
+    for (const q of P) { c.fillStyle = '#c9ccd1'; c.beginPath(); c.arc(q.x, -2.4, 1.5, 0, 7); c.fill(); c.strokeStyle = '#666'; c.lineWidth = 0.3; c.beginPath(); c.moveTo(q.x - 1, -2.4); c.lineTo(q.x + 1, -2.4); c.stroke(); }
+  } else if (f.base.out === 'header' || f.base.lay === 'board') {
+    const w = x1 - x0 + 2.54; c.fillStyle = '#1b1b1b'; c.fillRect(x0 - 1.27, -1.27, w, 2.54); c.strokeRect(x0 - 1.27, -1.27, w, 2.54);
+    c.fillStyle = '#d9b25a'; for (const q of P) c.fillRect(q.x - 0.32, -0.32, 0.64, 0.64);
+  } else if (b.type === 'rect') {
+    let top = '#333', bot = '#151515';
+    if (sub === 'cap') { top = '#e9a23b'; bot = '#c97f1d'; }
+    if (sub === 'pot') { top = '#2b67c9'; bot = '#1b4a99'; }
+    if (sub === 'toggle' || sub === 'spdt') { top = '#9aa1a9'; bot = '#6b737c'; }
+    c.fillStyle = shade(0, -b.h / 2, b.w, b.h, top, bot); rrect(c, -b.w / 2, -b.h / 2, b.w, b.h, sub === 'cap' ? b.h / 2 : 0.5); c.fill(); c.stroke();
+    if (sub === 'push' || sub === 'pushnc') { c.fillStyle = '#555'; c.beginPath(); c.arc(0, 0, Math.min(b.w, b.h) * 0.3, 0, 7); c.fill(); c.fillStyle = '#7a7a7a'; c.beginPath(); c.arc(-0.3, -0.3, Math.min(b.w, b.h) * 0.18, 0, 7); c.fill(); }
+    if (sub === 'pot') { c.fillStyle = '#f2f2f2'; c.beginPath(); c.arc(0, 0, Math.min(b.w, b.h) * 0.3, 0, 7); c.fill(); c.strokeStyle = '#333'; c.lineWidth = 0.35; c.beginPath(); c.moveTo(-1.2, 0); c.lineTo(1.2, 0); c.moveTo(0, -1.2); c.lineTo(0, 1.2); c.stroke(); }
+    if (sub === 'toggle' || sub === 'spdt') { c.fillStyle = '#e0e0e0'; c.fillRect(-0.8, -b.h / 2 - 1, 1.6, b.h * 0.6); }
+  }
+  c.restore();
+}
 function drawOutline(c, f, col, lw) {
   const b = f.box; c.strokeStyle = col; c.lineWidth = lw; c.beginPath();
   if (b.type === 'circle') { c.arc(0, 0, b.r, 0, 7); if (f.flat) { c.moveTo(b.r * 0.85, -b.r * 0.55); c.lineTo(b.r * 0.85, b.r * 0.55); } }
@@ -443,43 +526,85 @@ function drawOutline(c, f, col, lw) {
   if (f.band) { const W = f.box.w; c.fillStyle = col; const x = f.base.lab && f.base.lab[1] === 'K' ? W / 2 - 1 : -W / 2 + 0.4; c.fillRect(x, -b.h / 2, 0.6, b.h); }
   if (f.plus) { c.fillStyle = col; c.font = '2px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('+', f.pads[0].x, -b.r - 1.2 > -b.r ? 0 : -b.r + 1.4); }
 }
-// opt: { sel: Set uid, tsel: index spoje, rats, bad, bottom (pohled zespodu), mouse, hoverPad }
+// natočený obdélník součástky (pro kolize popisků)
+function fpRect(f) { const [w, h] = f.r & 1 ? [f.h, f.w] : [f.w, f.h]; const b = f.box, bw = b.type === 'circle' ? 2 * b.r : (b.w || 0), bh = b.type === 'circle' ? 2 * b.r : (b.h || 0), [W, H] = f.r & 1 ? [Math.max(h, bh), Math.max(w, bw)] : [Math.max(w, bw), Math.max(h, bh)]; return [f.x - W / 2, f.y - H / 2, f.x + W / 2, f.y + H / 2]; }
+// polohy popisků: zkouší nad / pod / vpravo / vlevo, aby se nepřekrývaly s jinými součástkami ani popisky
+function labelSpots(sc, c) {
+  const out = new Map(), taken = sc.fps.map(fpRect), hit = R => taken.some(o => R[0] < o[2] && R[2] > o[0] && R[1] < o[3] && R[3] > o[1]);
+  c.font = '700 1.9px -apple-system, Helvetica, Arial, sans-serif';
+  for (const f of sc.fps) {
+    const r = fpRect(f), tw = c.measureText(f.name).width + 0.6, th = 2.2, cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2, m = 0.5;
+    const cand = [[cx, r[1] - m - th / 2], [cx, r[3] + m + th / 2], [r[2] + m + tw / 2, cy], [r[0] - m - tw / 2, cy], [r[2] + tw / 2, r[1] - th / 2], [r[0] - tw / 2, r[1] - th / 2]];
+    let best = cand[0];
+    for (const p of cand) { const R = [p[0] - tw / 2, p[1] - th / 2, p[0] + tw / 2, p[1] + th / 2]; if (!hit(R)) { best = p; break; } }
+    out.set(f, best); taken.push([best[0] - tw / 2, best[1] - th / 2, best[0] + tw / 2, best[1] + th / 2]);
+  }
+  return out;
+}
+// opt: { sel: Set uid, tsel: index spoje, rats, bad, bottom (pohled zespodu), hoverPad, hoverFp, pins }
 function draw(c, sc, opt) {
   opt = opt || {};
-  const pcb = sc.pcb;
+  const pcb = sc.pcb, bot = !!opt.bottom;
   c.save();
-  if (opt.bottom) { c.translate(pcb.W, 0); c.scale(-1, 1); }
-  c.fillStyle = COL.board; c.fillRect(0, 0, pcb.W, pcb.H); c.strokeStyle = COL.boardEdge; c.lineWidth = 0.4; c.strokeRect(0, 0, pcb.W, pcb.H);
-  // rastr 2,54 mm
-  c.fillStyle = 'rgba(255,255,255,.13)'; for (let x = IN; x < pcb.W; x += IN) for (let y = IN; y < pcb.H; y += IN) c.fillRect(x - 0.1, y - 0.1, 0.2, 0.2);
-  // měď: spoje
+  if (bot) { c.translate(pcb.W, 0); c.scale(-1, 1); }
+  // deska se zaoblenými rohy a stínem
+  c.save(); c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 6; c.shadowOffsetY = 1.2;
+  c.fillStyle = bot ? COL.fr4 : COL.mask; rrect(c, 0, 0, pcb.W, pcb.H, 1.5); c.fill(); c.restore();
+  c.strokeStyle = bot ? '#3a2e19' : COL.maskEdge; c.lineWidth = 0.35; rrect(c, 0, 0, pcb.W, pcb.H, 1.5); c.stroke();
+  c.fillStyle = bot ? 'rgba(255,255,255,.06)' : 'rgba(255,255,255,.07)'; for (let x = IN; x < pcb.W; x += IN) for (let y = IN; y < pcb.H; y += IN) c.fillRect(x - 0.08, y - 0.08, 0.16, 0.16);
+  // spoje: zespodu měď, shora prosvítají pod nepájivou maskou
   c.lineCap = 'round'; c.lineJoin = 'round';
   pcb.tracks.forEach((t, k) => {
-    if (t.j) return;
-    c.strokeStyle = k === opt.tsel ? COL.cuSel : COL.cu; c.globalAlpha = opt.bottom ? 1 : 0.92; c.lineWidth = t.w || pcb.tw;
-    c.beginPath(); t.pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke();
+    if (t.j) return; const w = t.w || pcb.tw;
+    c.beginPath(); t.pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]));
+    if (k === opt.tsel) { c.strokeStyle = 'rgba(90,176,255,.55)'; c.lineWidth = w + 1.2; c.stroke(); }
+    c.strokeStyle = bot ? COL.cu : COL.trace; c.lineWidth = w; c.stroke();
+    if (bot) { c.strokeStyle = 'rgba(255,230,180,.35)'; c.lineWidth = w * 0.3; c.stroke(); }
   });
-  c.globalAlpha = 1;
-  for (const q of sc.pads) {
-    c.fillStyle = q === opt.hoverPad ? COL.cuSel : COL.cu;
-    if (q.sq) c.fillRect(q.x - q.r, q.y - q.r, 2 * q.r, 2 * q.r); else { c.beginPath(); c.arc(q.x, q.y, q.r, 0, 7); c.fill(); }
+  // plošky
+  const padsOn = () => { for (const q of sc.pads) {
+    const g = c.createRadialGradient(q.x - q.r * 0.3, q.y - q.r * 0.3, 0.1, q.x, q.y, q.r);
+    g.addColorStop(0, bot ? '#f0b46a' : '#f3d58c'); g.addColorStop(1, bot ? COL.cu : COL.pad);
+    c.fillStyle = q === opt.hoverPad ? COL.sel : g;
+    if (q.sq) { rrect(c, q.x - q.r, q.y - q.r, 2 * q.r, 2 * q.r, 0.25); c.fill(); } else { c.beginPath(); c.arc(q.x, q.y, q.r, 0, 7); c.fill(); }
     c.fillStyle = COL.hole; c.beginPath(); c.arc(q.x, q.y, q.d / 2, 0, 7); c.fill();
-  }
-  // osazovací potisk (jen pohled shora)
-  if (!opt.bottom) for (const f of sc.fps) {
-    c.save(); c.translate(f.x, f.y); c.rotate(f.r * Math.PI / 2);
-    drawOutline(c, f, opt.sel && opt.sel.has(f.it.uid) ? '#7cc4ff' : COL.silk, opt.sel && opt.sel.has(f.it.uid) ? 0.35 : 0.2);
-    c.restore();
-    const [w, h] = f.r & 1 ? [f.h, f.w] : [f.w, f.h];
-    c.fillStyle = COL.silk; c.font = '600 1.9px -apple-system, Helvetica, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'bottom';
-    const big = Math.max(w, h) > 14;
-    c.fillText(f.name, f.x, big ? f.y + 1 : f.y - h / 2 - 0.4);
-    if (opt.labels !== false) { c.font = '1px -apple-system, Helvetica, Arial, sans-serif'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(255,255,255,.85)';
-      for (const q of f.abs) if (q.lab && f.abs.length > 1 && (f.base.lay === 'board' || f.base.lay === 'module' || f.base.lay === 'relay' || f.base.lab)) c.fillText(q.lab, q.x, q.y + q.r + 0.8); }
+    if (!bot) { c.fillStyle = '#c4c7cc'; c.beginPath(); c.arc(q.x, q.y, Math.min(q.d / 2 - 0.05, 0.3), 0, 7); c.fill(); } // vývod součástky
+  } };
+  if (bot) padsOn();
+  if (!bot) {
+    padsOn();
+    // pouzdra součástek
+    for (const f of sc.fps) {
+      const s = opt.sel && opt.sel.has(f.it.uid);
+      c.save(); c.translate(f.x, f.y); c.rotate(f.r * Math.PI / 2);
+      drawBody(c, f);
+      if (s || f === opt.hoverFp) { c.save(); c.shadowColor = COL.sel; c.shadowBlur = 3; drawOutline(c, f, s ? COL.sel : 'rgba(90,176,255,.6)', s ? 0.4 : 0.25); c.restore(); }
+      c.restore();
+    }
+    // vývody nad pouzdrem (pájecí body)
+    for (const q of sc.pads) if (q.fp.box.type === 'axial') { c.fillStyle = 'rgba(205,208,214,.95)'; c.beginPath(); c.arc(q.x, q.y, Math.min(q.d / 2, 0.42), 0, 7); c.fill(); }
+    // označení součástek
+    const spots = labelSpots(sc, c);
+    for (const f of sc.fps) {
+      const [x, y] = spots.get(f); c.save(); c.lineJoin = 'round'; c.font = '700 1.9px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.strokeStyle = 'rgba(10,40,20,.85)'; c.lineWidth = 0.5; c.strokeText(f.name, x, y); c.fillStyle = COL.silk; c.fillText(f.name, x, y); c.restore();
+    }
+    // názvy vývodů jen u vybrané součástky / pod myší (nebo při velkém přiblížení u modulů a desek)
+    for (const f of sc.fps) {
+      const show = (opt.sel && opt.sel.has(f.it.uid)) || f === opt.hoverFp || f.base.lay === 'board' || f.base.lay === 'module' || f.base.lay === 'relay' || f.base.out === 'term' || opt.pins;
+      if (!show || f.abs.length < 2) continue;
+      for (const q of f.abs) {
+        const lab = q.lab || ''; if (!lab) continue; c.font = '700 0.95px -apple-system, Helvetica, Arial, sans-serif'; const tw = c.measureText(lab).width + 0.5;
+        const [ox, oy] = rotP(0, q.r + 0.85, f.r & 1 ? 0 : 0); const x = q.x + ox, y = q.y + oy;
+        c.fillStyle = 'rgba(0,0,0,.72)'; rrect(c, x - tw / 2, y - 0.6, tw, 1.2, 0.4); c.fill(); sTxt(c, lab, x, y + 0.02, 0.95, '#fff', 'center', true);
+      }
+    }
   }
   // drátové propojky (strana součástek)
-  pcb.tracks.forEach((t, k) => { if (!t.j) return; const a = t.pts[0], b = t.pts[t.pts.length - 1]; c.strokeStyle = k === opt.tsel ? COL.cuSel : '#e0e0e0'; c.lineWidth = 0.6; c.setLineDash([1.2, 0.8]); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.setLineDash([]); });
-  if (opt.rats) { c.strokeStyle = COL.rat; c.lineWidth = 0.22; c.setLineDash([0.8, 0.6]); for (const r of opt.rats) { c.beginPath(); c.moveTo(r.a.x, r.a.y); c.lineTo(r.b.x, r.b.y); c.stroke(); } c.setLineDash([]); }
+  pcb.tracks.forEach((t, k) => { if (!t.j) return; const a = t.pts[0], b = t.pts[t.pts.length - 1]; c.lineCap = 'round';
+    c.strokeStyle = k === opt.tsel ? COL.sel : 'rgba(0,0,0,.4)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(a[0], a[1] + 0.15); c.lineTo(b[0], b[1] + 0.15); c.stroke();
+    c.strokeStyle = bot ? 'rgba(220,220,220,.35)' : '#d9dde2'; c.lineWidth = 0.6; c.setLineDash(bot ? [1, 0.8] : []); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); c.setLineDash([]); });
+  if (opt.rats && opt.rats.length) { c.strokeStyle = COL.rat; c.lineWidth = 0.2; c.setLineDash([0.7, 0.5]); for (const r of opt.rats) { c.beginPath(); c.moveTo(r.a.x, r.a.y); c.lineTo(r.b.x, r.b.y); c.stroke(); } c.setLineDash([]); }
   if (opt.bad) { c.strokeStyle = COL.bad; c.lineWidth = 0.35; for (const [x, y] of opt.bad) { c.beginPath(); c.arc(x, y, 1.6, 0, 7); c.stroke(); } }
   c.restore();
 }
@@ -553,5 +678,5 @@ function fromFile(j, items) {
 }
 function hasData(p) { return !!(p && (Object.keys(p.pos).length || p.tracks.length)); }
 
-ES.PCB = { SIZES, WIDTHS, G, IN, empty, base, footprint, netsOf, scene, sync, placeAll, autoroute, addJumpers, routePair, ratsnest, drc, validate, detach, draw, svg, bom, toFile, fromFile, hasData, rotP, trackNear, snapPad, segPt };
+ES.PCB = { fpRect, SIZES, WIDTHS, G, IN, empty, base, footprint, netsOf, scene, sync, placeAll, autoroute, addJumpers, routePair, ratsnest, drc, validate, detach, draw, svg, bom, toFile, fromFile, hasData, rotP, trackNear, snapPad, segPt };
 })(typeof window !== 'undefined' ? window : this);

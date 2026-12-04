@@ -1424,7 +1424,7 @@ $('#autort').classList.toggle('on', autoRoute);
 (window.ES_EXAMPLES || []).forEach((ex, i) => { const o = document.createElement('option'); o.value = i; o.textContent = ex.title; $('#examples').append(o); });
 // ------------------------------------------------------------ plošný spoj (DPS)
 const P = ES.PCB, pview = { s: 6, ox: 40, oy: 40, fitted: false };
-let ptool = 'select', psel = new Set(), ptsel = -1, pdrag = null, pdraft = null, phover = null, pbottom = false, pbcache = { ver: -1 }, pmouse = { x: 0, y: 0 };
+let phoverFp = null, ptool = 'select', psel = new Set(), ptsel = -1, pdrag = null, pdraft = null, phover = null, pbottom = false, pbcache = { ver: -1 }, pmouse = { x: 0, y: 0 };
 const PHINT = {
   select: 'DPS: táhnutím přesunete součástku (spoje se k ní dopočítají), R otočí, dvojklik = rozteč vývodů a vrták. Klik na spoj ho vybere, ⌫ smaže. Žluté čáry = spoje, které ještě nejsou vedené.',
   track: 'Ruční spoj: klepněte na plošku a pak na druhou plošku stejného spoje – cesta se najde sama po straně spojů. Esc = zpět na výběr.',
@@ -1432,8 +1432,9 @@ const PHINT = {
 };
 function pScene() {
   if (pbcache.ver !== ver) {
-    if (!doc.pcb) doc.pcb = P.empty('m');
+
     P.sync(doc); const n = P.validate(doc);
+    if (doc.pcb._fresh) { delete doc.pcb._fresh; const r = P.autoroute(doc, { budget: 1500 }); setTimeout(() => { pSyncBar(); hint('Deska ' + P.SIZES[doc.pcb.size].name + ' – součástky rozmístěny a spoje natrasovány' + (r.failed ? ' (' + r.failed + ' spojů zbývá – posuňte součástky nebo klepněte na „Propojky“).' : '.') + ' Tažením součástky upravíte, spoje se dopočítají.'); }, 0); }
     const sc = P.scene(doc); pbcache = { ver, sc, rats: P.ratsnest(sc), bad: P.drc(sc) };
     if (n) hint('Schéma se změnilo – ' + n + ' spojů na desce už neodpovídalo zapojení a bylo odstraněno. Klepněte na „Trasovat“.');
   }
@@ -1450,9 +1451,9 @@ function renderPCB() {
   const dpr = window.devicePixelRatio || 1, W = cv.width / dpr, H = cv.height / dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#2b2d31'; ctx.fillRect(0, 0, W, H);
   const sc = pScene(); ctx.translate(pview.ox, pview.oy); ctx.scale(pview.s, pview.s);
-  P.draw(ctx, sc, { sel: psel, tsel: ptsel, rats: pbcache.rats, bad: pbcache.bad, bottom: pbottom, hoverPad: phover, labels: pview.s > 5 });
+  P.draw(ctx, sc, { sel: psel, tsel: ptsel, rats: pbcache.rats, bad: pbcache.bad, bottom: pbottom, hoverPad: phover, hoverFp: phoverFp, pins: pview.s > 14 });
   if (pdraft) { ctx.save(); if (pbottom) { ctx.translate(doc.pcb.W, 0); ctx.scale(-1, 1); } ctx.strokeStyle = ptool === 'jumper' ? '#e0e0e0' : '#4c9bff'; ctx.lineWidth = 0.4; ctx.setLineDash([1, 0.7]); ctx.beginPath(); ctx.moveTo(pdraft.x, pdraft.y); ctx.lineTo(pmouse.x, pmouse.y); ctx.stroke(); ctx.restore(); }
-  const out = sc.fps.filter(f => f.x - f.w / 2 < 0 || f.y - f.h / 2 < 0 || f.x + f.w / 2 > doc.pcb.W || f.y + f.h / 2 > doc.pcb.H).length;
+  const out = sc.fps.filter(f => f.abs.some(q => q.x - q.r < 0 || q.y - q.r < 0 || q.x + q.r > doc.pcb.W || q.y + q.r > doc.pcb.H)).length;
   $('#pos').textContent = 'x ' + pmouse.x.toFixed(2).replace('.', ',') + '  y ' + pmouse.y.toFixed(2).replace('.', ',') + ' mm   ' + doc.pcb.W + '×' + doc.pcb.H + ' mm   nevedené: ' + pbcache.rats.length + (pbcache.bad.length ? '   ⚠ mezery: ' + pbcache.bad.length : '') + (out ? '   ⚠ mimo desku: ' + out : '') + (pbottom ? '   pohled zespodu' : '');
 }
 function pPadAt(x, y) { const sc = pScene(); let best = null, bd = Infinity; for (const q of sc.pads) { const d = Math.hypot(q.x - x, q.y - y); if (d <= q.r + 0.5 && d < bd) { bd = d; best = q; } } return best; }
@@ -1504,6 +1505,7 @@ function pMove(e) {
     return;
   }
   if (e.target !== cv) return;
+  const hf = pFpAt(x, y); if (hf !== phoverFp) { phoverFp = hf; render(); }
   const q = pPadAt(x, y); if (q !== phover) { phover = q; if (q && ptool === 'select') hint((q.fp.name) + ' · vývod ' + (q.lab || '') + (q.net ? ' · spoj ' + q.net.replace(/^N/, '#') : ' · nezapojený') + ' · vrták ⌀ ' + String(q.d).replace('.', ',') + ' mm'); }
   if (pdraft || q !== undefined) render();
 }
