@@ -352,12 +352,139 @@ function router(sc, w) {
     }
     return null;
   }
-  return { nid, mark, astar, padCells, occ, NX, cx, cy, blk, hist };
+  return { nid, mark, astar, padCells, occ, tb, free, haloOk, NX, NY, N, cx, cy, blk, hist };
 }
 function simplify(pts) {
   const out = [pts[0]];
   for (let i = 1; i < pts.length - 1; i++) { const a = out[out.length - 1], b = pts[i], c = pts[i + 1]; if (Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) > 1e-6) out.push(b); }
   out.push(pts[pts.length - 1]); return out.map(p => [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000]);
+}
+// Vyjednávací trasování (PathFinder): všechny sítě se vedou opakovaně, buňky sdílené více sítěmi
+// postupně zdražují (současné sdílení i historie), až se sítě „rozejdou“. Nakonec se vede natvrdo
+// (bez sdílení) v pořadí od nejméně sporných sítí, cenu řídí naučená historie.
+function negotiate(doc, opt) {
+  opt = opt || {};
+  const pcb = doc.pcb, w = pcb.tw || 0.8, sc = scene(doc), t0 = Date.now(), budget = opt.budget || 3000;
+  const fixed = pcb.tracks.slice(), R = router(sc, w), N = R.N, NX = R.NX, NY = R.NY;
+  for (const t of fixed) if (!t.j) R.mark(t, R.nid([...trackNets(sc, t)][0]));
+  const halo = w > 0.87;
+  // sítě a skupiny plošek (už propojené stávajícími spoji)
+  const C = connectivity(sc), byNet = new Map();
+  sc.pads.forEach((q, i) => { if (!q.net) return; if (!byNet.has(q.net)) byNet.set(q.net, new Map()); const m = byNet.get(q.net), g = C.group(i); if (!m.has(g)) m.set(g, []); m.get(g).push(q); });
+  const nets = [];
+  for (const [net, gm] of byNet) {
+    if (gm.size < 2) continue; const n = R.nid(net);
+    const groups = [...gm.entries()].map(([g, ps]) => { const cells = new Set(); for (const q of ps) for (const c of R.padCells.get(q)) cells.add(c);
+      for (let c = 0; c < N; c++) if (R.occ[c] === n) { const x = R.cx(c), y = R.cy(c); if (fixed.some((t, k) => !t.j && C.group(sc.pads.length + k) === g && trackNear(t, x, y, 0.3))) cells.add(c); }
+      return { pads: ps, cells: [...cells] }; });
+    const xs = groups.flatMap(g => g.pads.map(q => q.x)), ys = groups.flatMap(g => g.pads.map(q => q.y));
+    nets.push({ net, n, groups, size: Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys), paths: [], res: [] });
+  }
+  if (!nets.length) return { tracks: [], failed: 0 };
+  const owner = new Int32Array(N).fill(-1), use = new Int16Array(N), hist = new Float32Array(N), hard = c => R.blk[c] === -1 || R.blk[c] === undefined;
+  const okHard = (c, n) => (R.blk[c] === -1 || R.blk[c] === n) && (R.occ[c] === -1 || R.occ[c] === n) && (R.tb[c] === -1 || R.tb[c] === n);
+  const cxx = c => c % NX, cyy = c => (c / NX) | 0;
+  const g = new Float32Array(N * 9), from = new Int32Array(N * 9), stamp = new Int32Array(N * 9); let gen = 0;
+  // A* ze stromu sítě do libovolné buňky cílových skupin; strict = sdílení zakázané
+  // rychlá halda (typovaná pole) a pole vzdáleností k cílům (zkosená vzdálenost, dva průchody)
+  let hk = new Float64Array(1 << 16), hv = new Int32Array(1 << 16), hn = 0;
+  const hpush = (v, k) => { if (hn >= hk.length) { const a = new Float64Array(hk.length * 2), b = new Int32Array(hk.length * 2); a.set(hk); b.set(hv); hk = a; hv = b; } let i = hn++; while (i) { const p = (i - 1) >> 1; if (hk[p] <= k) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; } hk[i] = k; hv[i] = v; };
+  const hpop = () => { const v = hv[0], k = hk[--hn], x = hv[hn]; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= hn) break; if (c + 1 < hn && hk[c + 1] < hk[c]) c++; if (hk[c] >= k) break; hk[i] = hk[c]; hv[i] = hv[c]; i = c; } hk[i] = k; hv[i] = x; return v; };
+  const dist = new Float32Array(N);
+  function field(tcell) {
+    dist.fill(1e9); for (const c of tcell.keys()) dist[c] = 0;
+    const D = 1.414;
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const c = j * NX + i; let d = dist[c];
+      if (i > 0) d = Math.min(d, dist[c - 1] + 1); if (j > 0) { d = Math.min(d, dist[c - NX] + 1); if (i > 0) d = Math.min(d, dist[c - NX - 1] + D); if (i < NX - 1) d = Math.min(d, dist[c - NX + 1] + D); } dist[c] = d; }
+    for (let j = NY - 1; j >= 0; j--) for (let i = NX - 1; i >= 0; i--) { const c = j * NX + i; let d = dist[c];
+      if (i < NX - 1) d = Math.min(d, dist[c + 1] + 1); if (j < NY - 1) { d = Math.min(d, dist[c + NX] + 1); if (i < NX - 1) d = Math.min(d, dist[c + NX + 1] + D); if (i > 0) d = Math.min(d, dist[c + NX - 1] + D); } dist[c] = d; }
+  }
+  // A* ze stromu sítě do libovolné buňky cílových skupin; strict = sdílení zakázané
+  function search(nt, starts, tcell, pres, strict) {
+    gen++; hn = 0; field(tcell);
+    for (const c of starts) { const s = c * 9 + 8; stamp[s] = gen; g[s] = 0; from[s] = -1; hpush(s, dist[c]); }
+    let it = 0;
+    while (hn && it++ < 200000) {
+      const s = hpop(), c = (s / 9) | 0, dir = s % 9, gs = g[s];
+      if (tcell.has(c)) { const path = []; let k = s; while (k >= 0) { path.push((k / 9) | 0); k = from[k]; } return path; }
+      const i = c % NX, j = (c / NX) | 0;
+      for (let k = 0; k < 8; k++) {
+        const a = DIRS[k][0], b = DIRS[k][1], ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= NX || jj >= NY) continue;
+        const nc = jj * NX + ii; if (!okHard(nc, nt.n)) continue;
+        let share = use[nc];
+        if (a && b) { const c1 = j * NX + ii, c2 = jj * NX + i; if (!okHard(c1, nt.n) || !okHard(c2, nt.n)) continue; share += 0.5 * (use[c1] + use[c2]); }
+        if (strict) { if (owner[nc] >= 0 && owner[nc] !== nt.n) continue; if (a && b) { const o1 = owner[j * NX + ii], o2 = owner[jj * NX + i]; if ((o1 >= 0 && o1 !== nt.n) || (o2 >= 0 && o2 !== nt.n)) continue; } share = 0; }
+        const turn = dir === 8 || dir === k ? 0 : (DIRS[dir][0] * a + DIRS[dir][1] * b > 0 ? 0.35 : 1.2);
+        const ng = gs + (a && b ? 1.414 : 1) + turn + hist[nc] + pres * share, ns = nc * 9 + k;
+        if (stamp[ns] !== gen || ng < g[ns]) { stamp[ns] = gen; g[ns] = ng; from[ns] = s; hpush(ns, ng + dist[nc]); }
+      }
+    }
+    return null;
+  }
+  const resOf = path => { const r = new Set(path); for (let k = 1; k < path.length; k++) { const a = path[k - 1], b = path[k], ax = cxx(a), ay = cyy(a), bx = cxx(b), by = cyy(b); if (ax !== bx && ay !== by) { r.add(ay * NX + bx); r.add(by * NX + ax); } }
+    if (halo) for (const c of [...r]) { const i = cxx(c), j = cyy(c); for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if (ii >= 0 && jj >= 0 && ii < NX && jj < NY) r.add(jj * NX + ii); } }
+    return r; };
+  function rip(nt) { if (nt.own) for (const c of nt.own) use[c]--; nt.own = null; nt.paths = []; nt.res = []; nt.fail = 0; }
+  function routeNet(nt, pres, strict) {
+    const tree = new Set(nt.groups[0].cells), left = nt.groups.slice(1), own = nt.own = new Set();
+    while (left.length) {
+      const tcell = new Map(); left.forEach((gp, gi) => { for (const c of gp.cells) tcell.set(c, gi); });
+      const path = search(nt, tree, tcell, pres, strict);
+      if (!path) { nt.fail += left.length; break; }
+      const gi = tcell.get(path[0]), gp = left[gi]; left.splice(gi, 1);
+      const r = resOf(path); for (const c of r) if (!own.has(c)) { use[c]++; own.add(c); }
+      nt.res.push(r); nt.paths.push({ path, to: gp });
+      for (const c of path) tree.add(c); for (const c of gp.cells) tree.add(c);
+    }
+  }
+  nets.sort((a, b) => a.size - b.size);
+  if (opt.variant) { const rr = rng(opt.variant * 977 + 3); if (opt.variant % 3 === 1) nets.reverse(); else for (let i = nets.length - 1; i > 0; i--) { const j = Math.floor(rr() * (i + 1)); [nets[i], nets[j]] = [nets[j], nets[i]]; } }
+  const HI = 0.5 + 0.3 * ((opt.variant || 0) % 4);
+  let pres = 0.6, iter = 0, over = 1;
+  const maxIt = opt.iters || 40;
+  for (; iter < maxIt && Date.now() - t0 < budget * 0.75; iter++) {
+    for (const nt of nets) { rip(nt); routeNet(nt, pres, false); }
+    over = 0; for (let c = 0; c < N; c++) if (use[c] > 1) { over++; hist[c] += HI; }
+    if (!over) break;
+    pres *= 1.5;
+  }
+  // legalizace: ponechat cesty bez sporu (sítě s nejméně spory napřed), sporné vést znovu natvrdo
+  if (over) {
+    const conflicts = nt => { let k = 0; if (nt.own) for (const c of nt.own) if (use[c] > 1) k++; return k; };
+    const order = nets.map(nt => [nt, conflicts(nt)]).sort((a, b) => a[1] - b[1] || a[0].size - b[0].size).map(x => x[0]);
+    for (const nt of order) {
+      const cmap = new Map(); nt.groups.forEach((gp, gi) => { for (const c of gp.cells) cmap.set(c, gi); });
+      const par = nt.groups.map((_, i) => i), f = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+      const kept = [], keptRes = [];
+      nt.paths.forEach((p, k) => {
+        const r = nt.res[k], gt = nt.groups.indexOf(p.to), s0 = p.path[p.path.length - 1];
+        if (!cmap.has(s0)) return;
+        for (const c of r) if (owner[c] >= 0 && owner[c] !== nt.n) return;
+        const a = f(gt), b = f(cmap.get(s0)); if (a !== b) par[a] = b;
+        for (const c of p.path) cmap.set(c, gt); for (const c of r) owner[c] = nt.n;
+        kept.push(p); keptRes.push(r);
+      });
+      // skupiny po ponechaných cestách
+      const comp = new Map(); nt.groups.forEach((gp, gi) => { const r = f(gi); if (!comp.has(r)) comp.set(r, { pads: [], cells: [] }); const C2 = comp.get(r); C2.pads.push(...gp.pads); C2.cells.push(...gp.cells); });
+      for (const [c, gi] of cmap) comp.get(f(gi)).cells.push(c);
+      nt.paths = kept; nt.res = keptRes;
+      if (comp.size > 1) {
+        const saveG = nt.groups, saveP = nt.paths, saveR = nt.res; nt.groups = [...comp.values()]; nt.paths = []; nt.res = []; nt.fail = 0; nt.own = new Set();
+        routeNet(nt, 0, true);
+        for (const r of nt.res) for (const c of r) owner[c] = nt.n;
+        nt.paths = saveP.concat(nt.paths); nt.res = saveR.concat(nt.res); nt.groups = saveG.concat(nt.groups);
+      }
+    }
+  }
+  // převod na spoje
+  const tracks = [];
+  for (const nt of nets) for (const { path, to } of nt.paths) {
+    const pts = path.map(c => [R.cx(c), R.cy(c)]);
+    const end = to.pads.find(q => R.padCells.get(q).includes(path[0])); if (end) pts.unshift([end.x, end.y]);
+    const s0 = path[path.length - 1], sp = nt.groups.flatMap(gp => gp.pads).find(q => R.padCells.get(q).includes(s0)); if (sp) pts.push([sp.x, sp.y]);
+    tracks.push({ pts: simplify(pts), w });
+  }
+  return { tracks, iters: iter, over };
 }
 // Natrasuje chybějící spoje (stávající ponechá). Vrací { routed, failed, tracks }.
 function autoroute(doc, opt) {
@@ -413,13 +540,103 @@ function autoroute(doc, opt) {
     let len = 0; for (const t of pcb.tracks) for (let k = 1; k < t.pts.length; k++) len += Math.hypot(t.pts[k][0] - t.pts[k - 1][0], t.pts[k][1] - t.pts[k - 1][1]);
     return { failed: ratsnest(sc), routed, len, tracks: pcb.tracks.slice() };
   };
+  // vyjednávací trasování v několika variantách (pořadí sítí, rychlost učení), vybere se nejlepší
+  { const keep0 = pcb.tracks.slice(), B = opt.budget || 3000; let bestN = null;
+    for (let v = 0; v < 12 && (v === 0 || Date.now() - t0 < B); v++) {
+      pcb.tracks = keep0.slice(); const r = negotiate(doc, { budget: Math.max(300, (B - (Date.now() - t0)) * 0.5), iters: 30, variant: v });
+      pcb.tracks = keep0.concat(r.tracks); const left = ratsnest(scene(doc)).length, len = r.tracks.reduce((a, t) => a + t.pts.reduce((b, p, i) => i ? b + Math.hypot(p[0] - t.pts[i - 1][0], p[1] - t.pts[i - 1][1]) : 0, 0), 0);
+      if (!bestN || left < bestN.n || (left === bestN.n && len < bestN.len)) bestN = { n: left, len, tracks: pcb.tracks.slice(), routed: r.tracks.length };
+      if (!left) break;
+    }
+    pcb.tracks = bestN.tracks; return { routed: bestN.routed, failed: bestN.n, ms: Date.now() - t0 }; }
   let best = attempt(null);
   const tries = [nets => { const f = new Set(best.failed.map(x => x.net)); return nets.filter(n => f.has(n)).concat(nets.filter(n => !f.has(n))); }, nets => nets.slice().reverse(),
     nets => { const s = nets.slice(); for (let i = s.length - 1; i > 0; i--) { const j = (i * 7919 + 13) % (i + 1); [s[i], s[j]] = [s[j], s[i]]; } return s; }];
   for (const o of tries) { if (!best.failed.length || Date.now() - t0 > (opt.budget || 2500)) break; const r = attempt(o); if (r.failed.length < best.failed.length || (r.failed.length === best.failed.length && r.len < best.len)) best = r; }
   pcb.tracks = best.tracks; for (const t of pcb.tracks) delete t.net;
+  if (neg && neg.n <= best.failed.length) pcb.tracks = neg.tracks;
   const left = ratsnest(scene(doc));
   return { routed: best.routed, failed: left.length, ms: Date.now() - t0 };
+}
+// ---------------------------------------------------------------- optimalizace rozmístění
+// Žíhání (simulated annealing): posuny, otočení a záměny součástek. Cena = délka spojů (minimální
+// kostra každé sítě) + velká pokuta za křížení spojů různých sítí (po jedné vrstvě se křížit nedají)
+// + pokuta za spoj vedený přes cizí plošku. Překryv součástek a přesah desky jsou zakázané.
+function rng(seed) { let x = seed >>> 0 || 1; return () => { x ^= x << 13; x >>>= 0; x ^= x >> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; }
+function optimize(doc, opt) {
+  opt = opt || {};
+  const pcb = doc.pcb, sc = scene(doc), F = sc.fps.filter(f => f.x >= 0 && f.x <= pcb.W && f.y >= 0 && f.y <= pcb.H), GAP = opt.gap || 1.9, M = EDGE + 2.0, rnd = rng(opt.seed || 1);
+  if (F.length < 2) return 0;
+  const lock = new Set(opt.lock || []);
+  const st = F.map(f => ({ f, x: f.x, y: f.y, r: f.r || 0, pads: f.pads.map(q => ({ x: q.x, y: q.y, r: q.r, net: sc.nets.of(f.it, q.t) })) }));
+  const netIds = new Map(); for (const s of st) for (const q of s.pads) if (q.net && !netIds.has(q.net)) netIds.set(q.net, netIds.size);
+  const NN = netIds.size; for (const s of st) for (const q of s.pads) q.n = q.net ? netIds.get(q.net) : -1;
+  const cnt = new Int32Array(NN); for (const s of st) for (const q of s.pads) if (q.n >= 0) cnt[q.n]++;
+  const rect = (s, x, y, r) => rectOf(s.f, x, y, r, GAP / 2);
+  const inside = (s, x, y, r) => { const R = rectOf(s.f, x, y, r, 0); return R[0] >= M - 0.5 && R[1] >= M - 0.5 && R[2] <= pcb.W - M + 0.5 && R[3] <= pcb.H - M + 0.5; };
+  const hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  const R = st.map(s => rect(s, s.x, s.y, s.r));
+  const ok = (i, x, y, r, skip) => { if (!inside(st[i], x, y, r)) return false; const q = rect(st[i], x, y, r); for (let k = 0; k < st.length; k++) if (k !== i && k !== skip && hit(q, R[k])) return false; return true; };
+  const P = [], pn = []; // absolutní plošky
+  const abs = () => { P.length = 0; for (const s of st) for (const q of s.pads) { const [dx, dy] = rotP(q.x, q.y, s.r); P.push([s.x + dx, s.y + dy, q.n, q.r]); } };
+  function cost() {
+    abs(); const by = Array.from({ length: NN }, () => []); P.forEach((p, i) => { if (p[2] >= 0 && cnt[p[2]] > 1) by[p[2]].push(i); });
+    const E = []; let L = 0;
+    for (let n = 0; n < NN; n++) { const ix = by[n]; if (ix.length < 2) continue;
+      const inT = new Uint8Array(ix.length), d = new Float64Array(ix.length).fill(Infinity), par = new Int32Array(ix.length).fill(-1); d[0] = 0;
+      for (let k = 0; k < ix.length; k++) { let m = -1; for (let i = 0; i < ix.length; i++) if (!inT[i] && (m < 0 || d[i] < d[m])) m = i; inT[m] = 1;
+        if (par[m] >= 0) { const a = P[ix[par[m]]], b = P[ix[m]]; L += d[m]; E.push([a[0], a[1], b[0], b[1], n]); }
+        for (let i = 0; i < ix.length; i++) if (!inT[i]) { const a = P[ix[m]], b = P[ix[i]], dd = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]); if (dd < d[i]) { d[i] = dd; par[i] = m; } } } }
+    let X = 0, H = 0;
+    for (let i = 0; i < E.length; i++) { const e = E[i];
+      for (let j = i + 1; j < E.length; j++) { const f = E[j]; if (f[4] === e[4]) continue; if (Math.max(e[0], e[2]) < Math.min(f[0], f[2]) || Math.max(f[0], f[2]) < Math.min(e[0], e[2]) || Math.max(e[1], e[3]) < Math.min(f[1], f[3]) || Math.max(f[1], f[3]) < Math.min(e[1], e[3])) continue;
+        if (segSeg([e[0], e[1]], [e[2], e[3]], [f[0], f[1]], [f[2], f[3]]) === 0) X++; }
+      for (const p of P) { if (p[2] === e[4]) continue; if (p[0] < Math.min(e[0], e[2]) - 2 || p[0] > Math.max(e[0], e[2]) + 2 || p[1] < Math.min(e[1], e[3]) - 2 || p[1] > Math.max(e[1], e[3]) + 2) continue; if (segPt(p[0], p[1], e[0], e[1], e[2], e[3]) < p[3] + 0.3) H++; } }
+    return L + 30 * X + 6 * H;
+  }
+  let cur = cost(), best = cur, bestSt = st.map(s => [s.x, s.y, s.r]);
+  const iters = opt.iters || 12000, T0 = opt.T0 || 25, t0 = Date.now(), budget = opt.budget || 2500;
+  const span = Math.max(pcb.W, pcb.H);
+  for (let it = 0; it < iters && Date.now() - t0 < budget; it++) {
+    const T = T0 * Math.pow(0.002, it / iters), i = Math.floor(rnd() * st.length), s = st[i]; if (lock.has(s.f.it.uid)) continue;
+    const mv = rnd(); let j = -1, old = [s.x, s.y, s.r], oldJ = null;
+    if (mv < 0.55) { const d = Math.max(G, span * 0.5 * T / T0); const x = snapPad(s.f, s.x + (rnd() * 2 - 1) * d, s.r, 0), y = snapPad(s.f, s.y + (rnd() * 2 - 1) * d, s.r, 1); if (!ok(i, x, y, s.r)) continue; s.x = x; s.y = y; }
+    else if (mv < 0.8) { const r = (s.r + 1 + Math.floor(rnd() * 3)) & 3, x = snapPad(s.f, s.x, r, 0), y = snapPad(s.f, s.y, r, 1); if (!ok(i, x, y, r)) continue; s.x = x; s.y = y; s.r = r; }
+    else { j = Math.floor(rnd() * st.length); const t = st[j]; if (j === i || lock.has(t.f.it.uid)) continue;
+      const xi = snapPad(s.f, t.x, s.r, 0), yi = snapPad(s.f, t.y, s.r, 1), xj = snapPad(t.f, s.x, t.r, 0), yj = snapPad(t.f, s.y, t.r, 1);
+      oldJ = [t.x, t.y, t.r]; const Ri = rect(s, xi, yi, s.r), Rj = rect(t, xj, yj, t.r);
+      if (!inside(s, xi, yi, s.r) || !inside(t, xj, yj, t.r) || hit(Ri, Rj)) continue;
+      let bad = false; for (let k = 0; k < st.length && !bad; k++) if (k !== i && k !== j && (hit(Ri, R[k]) || hit(Rj, R[k]))) bad = true; if (bad) continue;
+      s.x = xi; s.y = yi; t.x = xj; t.y = yj; R[j] = Rj; }
+    R[i] = rect(s, s.x, s.y, s.r);
+    const c = cost();
+    if (c <= cur || rnd() < Math.exp((cur - c) / T)) { cur = c; if (c < best) { best = c; bestSt = st.map(q => [q.x, q.y, q.r]); } }
+    else { [s.x, s.y, s.r] = old; R[i] = rect(s, s.x, s.y, s.r); if (j >= 0) { const t = st[j]; [t.x, t.y, t.r] = oldJ; R[j] = rect(t, t.x, t.y, t.r); } }
+  }
+  st.forEach((s, k) => { pcb.pos[s.f.it.uid] = [bestSt[k][0], bestSt[k][1], bestSt[k][2]]; });
+  return best;
+}
+// Rozmístit a natrasovat: několik variant rozmístění, každá se natrasuje, vybere se ta s nejmenším počtem nevedených spojů.
+function autoplace(doc, opt) {
+  opt = opt || {};
+  const pcb = doc.pcb, t0 = Date.now(), budget = opt.budget || 8000;
+  let best = null, k = 0;
+  const keep = r => { const n = r.failed, len = pcb.tracks.reduce((a, t) => a + t.pts.reduce((b, p, i) => i ? b + Math.hypot(p[0] - t.pts[i - 1][0], p[1] - t.pts[i - 1][1]) : 0, 0), 0);
+    if (!best || n < best.n || (n === best.n && len < best.len)) best = { n, len, pos: JSON.parse(JSON.stringify(pcb.pos)), tracks: JSON.parse(JSON.stringify(pcb.tracks)) }; };
+  // současné rozmístění je také kandidát (opakované „Rozmístit“ výsledek jen zlepšuje)
+  const sc0 = scene(doc);
+  if (sc0.fps.length && sc0.fps.every(f => f.x > 0 && f.x < pcb.W && f.y > 0 && f.y < pcb.H)) { pcb.tracks = []; keep(autoroute(doc, { budget: 600 })); }
+  if (opt.fromSchema !== false || !best) placeAll(doc);
+  const base0 = JSON.parse(JSON.stringify(pcb.pos)), seed = opt.seed || 7;
+  while (k === 0 || (best && best.n > 0 && Date.now() - t0 < budget - 1600)) {
+    pcb.pos = JSON.parse(JSON.stringify(k % 2 && best ? best.pos : base0)); pcb.tracks = [];
+    optimize(doc, { seed: seed + k * 101, budget: 900, iters: k % 2 ? 4000 : 8000, T0: k % 2 ? 6 : 25 });
+    const r = autoroute(doc, { budget: 700 });
+    keep(r); k++;
+    if (opt.maxTries && k >= opt.maxTries) break;
+  }
+  pcb.pos = best.pos; pcb.tracks = best.tracks;
+  return { failed: best.n, tries: k, ms: Date.now() - t0 };
 }
 // drátové propojky (na straně součástek) pro spoje, které po jedné vrstvě vést nejde
 function addJumpers(doc) {
@@ -680,5 +897,5 @@ function fromFile(j, items) {
 }
 function hasData(p) { return !!(p && (Object.keys(p.pos).length || p.tracks.length)); }
 
-ES.PCB = { fpRect, SIZES, WIDTHS, G, IN, empty, base, footprint, netsOf, scene, sync, placeAll, autoroute, addJumpers, routePair, ratsnest, drc, validate, detach, draw, svg, bom, toFile, fromFile, hasData, rotP, trackNear, snapPad, segPt };
+ES.PCB = { optimize, autoplace, fpRect, SIZES, WIDTHS, G, IN, empty, base, footprint, netsOf, scene, sync, placeAll, autoroute, addJumpers, routePair, ratsnest, drc, validate, detach, draw, svg, bom, toFile, fromFile, hasData, rotP, trackNear, snapPad, segPt };
 })(typeof window !== 'undefined' ? window : this);

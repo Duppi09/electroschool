@@ -1,4 +1,4 @@
-// Test plošného spoje: jsc app/core.js app/elec.js app/pcb.js tools/pcb_test.js -- Priklady/*.cad
+// Test plošného spoje: jsc app/core.js app/elec.js app/pcb.js app/info.js tools/pcb_bench.js tools/pcb_test.js -- Priklady/*.cad
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; print('CHYBA: ' + m); } };
 for (const f of arguments) {
   const doc = ES.parseCad(readFile(f)); ES.PCB.sync(doc); ES.PCB.placeAll(doc);
@@ -20,4 +20,7 @@ for (const f of arguments) {
   ok(Math.abs(f.pads[1].x - f.pads[0].x - 7.62) < 1e-9, 'rozteč 7,62 mm'); }
 // info o všech součástkách z palety
 { let miss = 0; for (const c of ES.CATS) for (const k of c.items) if (!ES_INFO.get(k)) miss++; ok(miss === 0, 'chybí info u ' + miss + ' součástek'); }
+// deska 4kanálového ovladače relé: rozmístění + trasování nechá nejvýš 4 nevedené spoje (dřív ~25)
+if (typeof benchDoc === 'function') { const d = benchDoc(); ES.PCB.sync(d); delete d.pcb._fresh; const r = ES.PCB.autoplace(d, { budget: 4000, fromSchema: false });
+  ok(r.failed <= 4 && !ES.PCB.drc(ES.PCB.scene(d)).length, 'relé deska: nevedeno ' + r.failed); print('Deska s relé: nevedeno ' + r.failed + ' z 41 spojů, ' + r.ms + ' ms'); }
 print(bad ? 'CHYB: ' + bad : 'DPS OK');

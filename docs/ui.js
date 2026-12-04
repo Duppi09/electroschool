@@ -1461,7 +1461,7 @@ function pScene() {
   if (pbcache.ver !== ver) {
 
     P.sync(doc); const n = P.validate(doc);
-    if (doc.pcb._fresh) { delete doc.pcb._fresh; const r = P.autoroute(doc, { budget: 1500 }); setTimeout(() => { pSyncBar(); hint('Deska ' + pSizeName() + ' – součástky rozmístěny a spoje natrasovány' + (r.failed ? ' (' + r.failed + ' spojů zbývá – posuňte součástky nebo klepněte na „Propojky“).' : '.') + ' Tažením součástky upravíte, spoje se dopočítají.'); }, 0); }
+    if (doc.pcb._fresh) { delete doc.pcb._fresh; const r = P.autoplace(doc, { budget: 3500, fromSchema: false }); setTimeout(() => { pSyncBar(); hint('Deska ' + pSizeName() + ' – součástky rozmístěny a spoje natrasovány' + (r.failed ? ' (' + r.failed + ' spojů zbývá – posuňte součástky nebo klepněte na „Propojky“).' : '.') + ' Tažením součástky upravíte, spoje se dopočítají.'); }, 0); }
     const sc = P.scene(doc); pbcache = { ver, sc, rats: P.ratsnest(sc), bad: P.drc(sc) };
     if (n) hint('Schéma se změnilo – ' + n + ' spojů na desce už neodpovídalo zapojení a bylo odstraněno. Klepněte na „Trasovat“.');
   }
@@ -1588,10 +1588,15 @@ async function pcmd(c) {
     case 'rotate': pRotate(); return;
     case 'fit': pFit(); return;
     case 'png': case 'pexport': pExport(); return;
-    case 'pplace': pushUndo(); P.placeAll(doc); doc.pcb.tracks = []; touch(); pFit(); hint('Součástky rozmístěny podle schématu. Upravte polohy tažením a klepněte na „Trasovat“.'); return;
+    case 'pplace': {
+      pushUndo(); hint('Hledám rozmístění s co nejméně nevedenými spoji…'); await new Promise(r => setTimeout(r, 20));
+      const r = P.autoplace(doc, { budget: 8000, seed: (Math.random() * 1e9) | 0, fromSchema: false }); touch(); pFit();
+      hint('Součástky rozmístěny a spoje natrasovány (' + r.tries + ' variant, ' + (r.ms / 1000).toFixed(1).replace('.', ',') + ' s)' + (r.failed ? ' – ' + r.failed + ' spojů zbývá (žluté čáry): klepněte znovu na „Rozmístit“, zvětšete desku, nebo „Propojky“.' : ' – všechny spoje vedené po jedné vrstvě.'));
+      return;
+    }
     case 'proute': {
       pushUndo(); hint('Trasuji…'); await new Promise(r => setTimeout(r, 20));
-      const r = P.autoroute(doc); touch(); render();
+      const r = P.autoroute(doc, { budget: 3000 }); touch(); render();
       hint(r.failed ? 'Vedeno ' + (pbcache.sc ? '' : '') + 'všechno kromě ' + r.failed + ' spojů (žluté čáry). Posuňte součástky, zvětšete desku, nebo klepněte na „Propojky“.' : 'Hotovo – všechny spoje vedené po jedné vrstvě (' + r.ms + ' ms). Motiv k vyleptání: „Export k leptání…“.');
       return;
     }
