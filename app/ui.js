@@ -1589,9 +1589,9 @@ async function pcmd(c) {
     case 'fit': pFit(); return;
     case 'png': case 'pexport': pExport(); return;
     case 'pplace': {
-      pushUndo(); hint('Hledám rozmístění s co nejméně nevedenými spoji…'); await new Promise(r => setTimeout(r, 20));
+      pushUndo(); hint('Rovnám součástky do řad a hledám rozmístění s co nejméně nevedenými spoji…'); await new Promise(r => setTimeout(r, 20));
       const r = P.autoplace(doc, { budget: 8000, seed: (Math.random() * 1e9) | 0, fromSchema: false }); touch(); pFit();
-      hint('Součástky rozmístěny a spoje natrasovány (' + r.tries + ' variant, ' + (r.ms / 1000).toFixed(1).replace('.', ',') + ' s)' + (r.failed ? ' – ' + r.failed + ' spojů zbývá (žluté čáry): klepněte znovu na „Rozmístit“, zvětšete desku, nebo „Propojky“.' : ' – všechny spoje vedené po jedné vrstvě.'));
+      hint('Součástky srovnány do řad a spoje natrasovány (' + r.tries + ' variant, ' + (r.ms / 1000).toFixed(1).replace('.', ',') + ' s)' + (r.failed ? ' – ' + r.failed + ' spojů zbývá (žluté čáry): klepněte znovu na „Rozmístit“ (jiná varianta), zvětšete desku, nebo „Propojky“.' : ' – všechny spoje vedené po jedné vrstvě.'));
       return;
     }
     case 'proute': {

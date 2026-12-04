@@ -20,7 +20,8 @@ for (const f of arguments) {
   ok(Math.abs(f.pads[1].x - f.pads[0].x - 7.62) < 1e-9, 'rozteč 7,62 mm'); }
 // info o všech součástkách z palety
 { let miss = 0; for (const c of ES.CATS) for (const k of c.items) if (!ES_INFO.get(k)) miss++; ok(miss === 0, 'chybí info u ' + miss + ' součástek'); }
-// deska 4kanálového ovladače relé: rozmístění + trasování nechá nejvýš 4 nevedené spoje (dřív ~25)
+// deska 4kanálového ovladače relé: úhledné rozmístění (řady) + trasování nechá nejvýš 6 nevedených spojů (dřív ~25)
 if (typeof benchDoc === 'function') { const d = benchDoc(); ES.PCB.sync(d); delete d.pcb._fresh; const r = ES.PCB.autoplace(d, { budget: 4000, fromSchema: false });
-  ok(r.failed <= 4 && !ES.PCB.drc(ES.PCB.scene(d)).length, 'relé deska: nevedeno ' + r.failed); print('Deska s relé: nevedeno ' + r.failed + ' z 41 spojů, ' + r.ms + ' ms'); }
+  ok(r.failed <= 6 && !ES.PCB.drc(ES.PCB.scene(d)).length, 'relé deska: nevedeno ' + r.failed);
+  { const sc = ES.PCB.scene(d), K = sc.fps.filter(f => /^K\d/.test(f.name)); ok(K.every(f => (Math.abs(f.y - K[0].y) < 0.01 || Math.abs(f.x - K[0].x) < 0.01) && f.r === K[0].r), 'relé v jedné řadě, stejně natočená'); } print('Deska s relé: nevedeno ' + r.failed + ' z 41 spojů, ' + r.ms + ' ms'); }
 print(bad ? 'CHYB: ' + bad : 'DPS OK');

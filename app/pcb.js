@@ -578,6 +578,31 @@ function optimize(doc, opt) {
   const hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
   const R = st.map(s => rect(s, s.x, s.y, s.r));
   const ok = (i, x, y, r, skip) => { if (!inside(st[i], x, y, r)) return false; const q = rect(st[i], x, y, r); for (let k = 0; k < st.length; k++) if (k !== i && k !== skip && hit(q, R[k])) return false; return true; };
+  // úhlednost: stejné součástky v řadě a stejně natočené, svorky a konektory u okraje, rozložení podobné schématu
+  const TIDY = opt.tidy === undefined ? 1 : opt.tidy;
+  const kindOf = s => { const d = ES.getDef(s.f.it.type); return d.sub + '|' + (s.f.pkg || ''); };
+  const groups = new Map(); st.forEach((s, i) => { const k = kindOf(s); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); });
+  const G2 = [...groups.values()].filter(g => g.length > 1); st.forEach(s => { s.g = null; }); G2.forEach(g => g.forEach(i => { st[i].g = g; }));
+  const edgeRole = s => { const sub = ES.getDef(s.f.it.type).sub; return ['bat', 'dc', 'sq', 'board'].includes(sub) ? 'L' : sub === 'xterm' ? 'R' : sub === 'prox' ? 'E' : null; };
+  st.forEach(s => { s.edge = edgeRole(s); s.line = s.f.base.lay === 'line' || s.f.base.lay === 'board'; });
+  // cílové polohy ze schématu (rozložení schématu roztažené na desku)
+  { const cs = st.map(s => { const t = ES.termsOf(s.f.it); let x = 0, y = 0; for (const p of t) { x += p[0]; y += p[1]; } return [x / t.length, y / t.length]; });
+    const xs = cs.map(c => c[0]), ys = cs.map(c => c[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    st.forEach((s, i) => { s.tx = M + 6 + (cs[i][0] - x0) / Math.max(1, x1 - x0) * (pcb.W - 2 * M - 12); s.ty = M + 6 + (cs[i][1] - y0) / Math.max(1, y1 - y0) * (pcb.H - 2 * M - 12); }); }
+  const std = a => { const m = a.reduce((p, q) => p + q, 0) / a.length; return Math.sqrt(a.reduce((p, q) => p + (q - m) * (q - m), 0) / a.length); };
+  function tidy() {
+    if (!TIDY) return 0; let c = 0;
+    for (const g of G2) { const sx = std(g.map(i => st[i].x)), sy = std(g.map(i => st[i].y)); c += 5 * Math.min(sx, sy) * (g.length - 1);
+      const cnt = [0, 0, 0, 0]; for (const i of g) cnt[st[i].r & 3]++; c += 20 * (g.length - Math.max(...cnt)); }
+    for (const s of st) {
+      c += 0.25 * (Math.abs(s.x - s.tx) + Math.abs(s.y - s.ty));
+      if (!s.edge) continue;
+      const Rr = rectOf(s.f, s.x, s.y, s.r, 0), dl = Rr[0] - M, dr = pcb.W - M - Rr[2], dt = Rr[1] - M, db = pcb.H - M - Rr[3], dm = Math.min(dl, dr, dt, db);
+      c += 4 * Math.max(0, dm) + (s.edge === 'L' ? 0.6 * Math.max(0, dl) : s.edge === 'R' ? 0.6 * Math.max(0, dr) : 0);
+      if (s.line) { const side = dm === dl || dm === dr; if (side !== !!(s.r & 1)) c += 15; } // vývody rovnoběžně s okrajem
+    }
+    return c * TIDY;
+  }
   const P = [], pn = []; // absolutní plošky
   const abs = () => { P.length = 0; for (const s of st) for (const q of s.pads) { const [dx, dy] = rotP(q.x, q.y, s.r); P.push([s.x + dx, s.y + dy, q.n, q.r]); } };
   function cost() {
@@ -593,28 +618,156 @@ function optimize(doc, opt) {
       for (let j = i + 1; j < E.length; j++) { const f = E[j]; if (f[4] === e[4]) continue; if (Math.max(e[0], e[2]) < Math.min(f[0], f[2]) || Math.max(f[0], f[2]) < Math.min(e[0], e[2]) || Math.max(e[1], e[3]) < Math.min(f[1], f[3]) || Math.max(f[1], f[3]) < Math.min(e[1], e[3])) continue;
         if (segSeg([e[0], e[1]], [e[2], e[3]], [f[0], f[1]], [f[2], f[3]]) === 0) X++; }
       for (const p of P) { if (p[2] === e[4]) continue; if (p[0] < Math.min(e[0], e[2]) - 2 || p[0] > Math.max(e[0], e[2]) + 2 || p[1] < Math.min(e[1], e[3]) - 2 || p[1] > Math.max(e[1], e[3]) + 2) continue; if (segPt(p[0], p[1], e[0], e[1], e[2], e[3]) < p[3] + 0.3) H++; } }
-    return L + 30 * X + 6 * H;
+    return L + 30 * X + 6 * H + tidy();
   }
   let cur = cost(), best = cur, bestSt = st.map(s => [s.x, s.y, s.r]);
-  const iters = opt.iters || 12000, T0 = opt.T0 || 25, t0 = Date.now(), budget = opt.budget || 2500;
+  const iters = opt.iters === undefined ? 12000 : opt.iters, T0 = opt.T0 || 25, t0 = Date.now(), budget = opt.budget || 2500;
   const span = Math.max(pcb.W, pcb.H);
   for (let it = 0; it < iters && Date.now() - t0 < budget; it++) {
     const T = T0 * Math.pow(0.002, it / iters), i = Math.floor(rnd() * st.length), s = st[i]; if (lock.has(s.f.it.uid)) continue;
     const mv = rnd(); let j = -1, old = [s.x, s.y, s.r], oldJ = null;
-    if (mv < 0.55) { const d = Math.max(G, span * 0.5 * T / T0); const x = snapPad(s.f, s.x + (rnd() * 2 - 1) * d, s.r, 0), y = snapPad(s.f, s.y + (rnd() * 2 - 1) * d, s.r, 1); if (!ok(i, x, y, s.r)) continue; s.x = x; s.y = y; }
+    let grp = null;
+    if (mv >= 0.9 && s.g) { // posun celé řady stejných součástek, nebo zarovnání do řady
+      if (rnd() < 0.5) { const d = Math.max(G, span * 0.3 * T / T0), dx = snapG((rnd() * 2 - 1) * d), dy = snapG((rnd() * 2 - 1) * d); grp = s.g.map(k => [k, st[k].x, st[k].y, st[k].r]);
+        for (const [k] of grp) { st[k].x += dx; st[k].y += dy; }
+        let bad = false; for (const [k] of grp) { const t = st[k]; if (!inside(t, t.x, t.y, t.r)) { bad = true; break; } const q = rect(t, t.x, t.y, t.r); for (let m = 0; m < st.length && !bad; m++) if (!s.g.includes(m) && hit(q, R[m])) bad = true; }
+        if (bad) { for (const [k, x, y] of grp) { st[k].x = x; st[k].y = y; } continue; }
+        for (const [k] of grp) R[k] = rect(st[k], st[k].x, st[k].y, st[k].r);
+      } else { const ys = s.g.filter(k => k !== i).map(k => st[k].y).sort((a, b) => a - b), xs = s.g.filter(k => k !== i).map(k => st[k].x).sort((a, b) => a - b);
+        const r = st[s.g.find(k => k !== i)].r, rowY = ys[ys.length >> 1], colX = xs[xs.length >> 1];
+        let x = s.x, y = s.y; if (std(ys) <= std(xs)) y = rowY; else x = colX; x = snapPad(s.f, x, r, 0); y = snapPad(s.f, y, r, 1);
+        if (!ok(i, x, y, r)) continue; s.x = x; s.y = y; s.r = r; }
+    }
+    else if (mv < 0.55) { const d = Math.max(G, span * 0.5 * T / T0); const x = snapPad(s.f, s.x + (rnd() * 2 - 1) * d, s.r, 0), y = snapPad(s.f, s.y + (rnd() * 2 - 1) * d, s.r, 1); if (!ok(i, x, y, s.r)) continue; s.x = x; s.y = y; }
     else if (mv < 0.8) { const r = (s.r + 1 + Math.floor(rnd() * 3)) & 3, x = snapPad(s.f, s.x, r, 0), y = snapPad(s.f, s.y, r, 1); if (!ok(i, x, y, r)) continue; s.x = x; s.y = y; s.r = r; }
-    else { j = Math.floor(rnd() * st.length); const t = st[j]; if (j === i || lock.has(t.f.it.uid)) continue;
+    else if (mv < 0.9) { j = Math.floor(rnd() * st.length); const t = st[j]; if (j === i || lock.has(t.f.it.uid)) continue;
       const xi = snapPad(s.f, t.x, s.r, 0), yi = snapPad(s.f, t.y, s.r, 1), xj = snapPad(t.f, s.x, t.r, 0), yj = snapPad(t.f, s.y, t.r, 1);
       oldJ = [t.x, t.y, t.r]; const Ri = rect(s, xi, yi, s.r), Rj = rect(t, xj, yj, t.r);
       if (!inside(s, xi, yi, s.r) || !inside(t, xj, yj, t.r) || hit(Ri, Rj)) continue;
       let bad = false; for (let k = 0; k < st.length && !bad; k++) if (k !== i && k !== j && (hit(Ri, R[k]) || hit(Rj, R[k]))) bad = true; if (bad) continue;
       s.x = xi; s.y = yi; t.x = xj; t.y = yj; R[j] = Rj; }
+    else continue;
     R[i] = rect(s, s.x, s.y, s.r);
     const c = cost();
     if (c <= cur || rnd() < Math.exp((cur - c) / T)) { cur = c; if (c < best) { best = c; bestSt = st.map(q => [q.x, q.y, q.r]); } }
+    else if (grp) { for (const [k, x, y, r] of grp) { st[k].x = x; st[k].y = y; st[k].r = r; R[k] = rect(st[k], x, y, r); } }
     else { [s.x, s.y, s.r] = old; R[i] = rect(s, s.x, s.y, s.r); if (j >= 0) { const t = st[j]; [t.x, t.y, t.r] = oldJ; R[j] = rect(t, t.x, t.y, t.r); } }
   }
   st.forEach((s, k) => { pcb.pos[s.f.it.uid] = [bestSt[k][0], bestSt[k][1], bestSt[k][2]]; });
+  return best;
+}
+// ---------------------------------------------------------------- úhledné rozmístění
+// Stejné součástky (relé, tranzistory, rezistory…) tvoří pevné řady se stejnou roztečí a natočením,
+// pořadí v řadě podle schématu; napájecí svorky a konektor Arduina u levého okraje, výstupní svorky
+// u pravého. Žíhání pak posouvá a otáčí celé řady, mění pořadí v nich a polohu jednotlivých součástek
+// tak, aby se spoje co nejméně křížily (cena jako u optimize) a rozložení zůstalo podobné schématu.
+function tidyPlace(doc, opt) {
+  opt = opt || {};
+  const pcb = doc.pcb, nets = netsOf(doc), GAP = 2.0, M = EDGE + 2.0, rnd = rng(opt.seed || 1);
+  const F = []; for (const it of doc.items) { const f = footprint(it, pcb, nets); if (f) F.push(f); }
+  if (F.length < 2) return null;
+  const parts = F.map(f => { const d = ES.getDef(f.it.type), t = ES.termsOf(f.it); let sx = 0, sy = 0; for (const p of t) { sx += p[0]; sy += p[1]; } sx /= t.length; sy /= t.length;
+    return { f, sub: d.sub, kind: d.sub + '|' + (f.pkg || ''), sx, sy, x: 0, y: 0, r: 0, num: parseInt(String(f.name).replace(/^\D+/, '')) || 0,
+      pads: f.pads.map(q => ({ x: q.x, y: q.y, r: q.r, net: nets.of(f.it, q.t) })) }; });
+  // cíle ze schématu
+  { const xs = parts.map(p => p.sx), ys = parts.map(p => p.sy), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    for (const p of parts) { p.tx = M + 8 + (p.sx - x0) / Math.max(1, x1 - x0) * (pcb.W - 2 * M - 16); p.ty = M + 6 + (p.sy - y0) / Math.max(1, y1 - y0) * (pcb.H - 2 * M - 12); } }
+  const role = p => ['bat', 'dc', 'sq', 'board', 'prox'].includes(p.sub) ? 'L' : p.sub === 'xterm' ? 'R' : null;
+  const units = [], byKind = new Map();
+  for (const p of parts) { const e = role(p); if (e) { units.push({ k: 'e', m: [p], side: e, r: 1, y: p.ty }); continue; } if (!byKind.has(p.kind)) byKind.set(p.kind, []); byKind.get(p.kind).push(p); }
+  for (const [, ps] of byKind) {
+    if (ps.length < 2) { units.push({ k: 's', m: ps, r: ps[0].f.pads.length === 2 && ps[0].f.base.lay === 'line' ? schemaOrient(ps[0].f.it) & 1 : 0, x: ps[0].tx, y: ps[0].ty }); continue; }
+    const spX = Math.max(...ps.map(p => p.sx)) - Math.min(...ps.map(p => p.sx)), spY = Math.max(...ps.map(p => p.sy)) - Math.min(...ps.map(p => p.sy)), ax = spX >= spY ? 0 : 1;
+    ps.sort((a, b) => (ax ? a.sy - b.sy : a.sx - b.sx) || a.num - b.num);
+    const cnt = [0, 0, 0, 0]; for (const p of ps) cnt[p.f.pads.length === 2 && p.f.base.lay === 'line' ? schemaOrient(p.f.it) : 0]++;
+    let r = cnt.indexOf(Math.max(...cnt)); if (ps[0].f.base.lay === 'line' && ps[0].f.pads.length === 2) r = ax ? 0 : 1; // dvouvývodové v řadě: vývody napříč řadou
+    units.push({ k: 'g', m: ps, r, ax, x: ps.reduce((a, p) => a + p.tx, 0) / ps.length, y: ps.reduce((a, p) => a + p.ty, 0) / ps.length });
+  }
+  // rozměr součástky včetně těla (kulatá LED, relé…), ne jen plošek
+  for (const p of parts) { const b = p.f.box || {}, bw = b.type === 'circle' ? 2 * b.r : (b.w || 0), bh = b.type === 'circle' ? 2 * b.r : (b.h || 0); p.W = Math.max(p.f.w, bw); p.H = Math.max(p.f.h, bh); }
+  const dims = (p, r) => r & 1 ? [p.H, p.W] : [p.W, p.H];
+  const pitchOf = u => Math.ceil((Math.max(...u.m.map(p => dims(p, u.r)[u.ax])) + GAP + 0.3) / G) * G;
+  // poloha členů jednotky (u.x, u.y = střed jednotky)
+  function layout(u) {
+    if (u.k === 'e') { const p = u.m[0], [w] = dims(p, u.r); p.r = u.r; p.x = snapPad(p.f, u.side === 'L' ? M + w / 2 : pcb.W - M - w / 2, p.r, 0); p.y = snapPad(p.f, u.y, p.r, 1); if (!insideP(p)) p.x += u.side === 'L' ? G : -G; return; }
+    if (u.k === 's') { const p = u.m[0]; p.r = u.r; p.x = snapPad(p.f, u.x, p.r, 0); p.y = snapPad(p.f, u.y, p.r, 1); return; }
+    const pt = pitchOf(u), n = u.m.length;
+    const p0 = u.m[0], o0 = -(n - 1) / 2 * pt; p0.r = u.r; const bx = snapPad(p0.f, u.x + (u.ax ? 0 : o0), u.r, 0), by = snapPad(p0.f, u.y + (u.ax ? o0 : 0), u.r, 1);
+    u.m.forEach((p, k) => { p.r = u.r; p.x = bx + (u.ax ? 0 : k * pt); p.y = by + (u.ax ? k * pt : 0); if (p !== p0 && p.f.pads[0] && p0.f.pads[0]) { p.x = snapPad(p.f, p.x, p.r, 0); p.y = snapPad(p.f, p.y, p.r, 1); } });
+  }
+  const rectB = (p, g) => { const [w, h] = dims(p, p.r); return [p.x - w / 2 - g, p.y - h / 2 - g, p.x + w / 2 + g, p.y + h / 2 + g]; };
+  const rectP = p => rectB(p, GAP / 2 - 0.05);
+  const insideP = p => { const R = rectB(p, 0); return R[0] >= M - 0.5 && R[1] >= M - 0.5 && R[2] <= pcb.W - M + 0.5 && R[3] <= pcb.H - M + 0.5; };
+  const hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  function valid(u) { // jednotka u uvnitř desky a bez překryvu s ostatními
+    layout(u); const mine = new Set(u.m);
+    for (const p of u.m) { if (!insideP(p)) return false; const R = rectP(p); for (const q of parts) if (!mine.has(q) && q.placed && hit(R, rectP(q))) return false; }
+    for (let a = 0; a < u.m.length; a++) for (let b = a + 1; b < u.m.length; b++) if (hit(rectP(u.m[a]), rectP(u.m[b]))) return false;
+    return true;
+  }
+  // počáteční rozmístění: řady a velké díly napřed, spirálové hledání kolem cíle ze schématu
+  units.sort((a, b) => (b.k === 'e') - (a.k === 'e') || b.m.reduce((s, p) => s + p.f.w * p.f.h, 0) - a.m.reduce((s, p) => s + p.f.w * p.f.h, 0));
+  const spiral = u => { const x0 = u.x, y0 = u.y;
+    for (let rad = 0; rad < Math.max(pcb.W, pcb.H) * 1.5; rad += G) { const n = Math.max(1, Math.round(rad / G) * 8);
+      for (let a = 0; a < n; a++) { const ang = a / n * Math.PI * 2; u.x = x0 + rad * Math.cos(ang); u.y = y0 + rad * Math.sin(ang); if (valid(u)) return true; } }
+    u.x = x0; u.y = y0; return false; };
+  for (let ui = 0; ui < units.length; ui++) {
+    const u = units[ui]; let ok = spiral(u);
+    if (!ok && u.k === 'g') { // řada se nevejde: jinak natočená, svislá / vodorovná, nebo rozdělit na dvě
+      const r0 = u.r, ax0 = u.ax;
+      for (const [ax, r] of [[ax0 ^ 1, r0], [ax0, r0 ^ 1], [ax0 ^ 1, r0 ^ 1]]) { u.ax = ax; u.r = r; if (spiral(u)) { ok = true; break; } }
+      if (!ok) { u.ax = ax0; u.r = r0; const h = Math.ceil(u.m.length / 2), rest = u.m.splice(h);
+        if (rest.length) { const v = { k: rest.length > 1 ? 'g' : 's', m: rest, r: u.r, ax: u.ax, x: u.x + (u.ax ? 12 : 0), y: u.y + (u.ax ? 0 : 12) }; units.splice(ui + 1, 0, v); }
+        if (u.m.length === 1) u.k = 's'; ui--; continue; }
+    }
+    if (!ok) return null;
+    for (const p of u.m) p.placed = true;
+  }
+  // cena: spoje (minimální kostra, křížení, průchod přes cizí plošku) + podobnost se schématem
+  const netIds = new Map(); for (const p of parts) for (const q of p.pads) if (q.net && !netIds.has(q.net)) netIds.set(q.net, netIds.size);
+  const NN = netIds.size; for (const p of parts) for (const q of p.pads) q.n = q.net ? netIds.get(q.net) : -1;
+  const cntN = new Int32Array(NN); for (const p of parts) for (const q of p.pads) if (q.n >= 0) cntN[q.n]++;
+  function cost() {
+    const P = []; for (const p of parts) for (const q of p.pads) { const [dx, dy] = rotP(q.x, q.y, p.r); P.push([p.x + dx, p.y + dy, q.n, q.r]); }
+    const by = Array.from({ length: NN }, () => []); P.forEach((p, i) => { if (p[2] >= 0 && cntN[p[2]] > 1) by[p[2]].push(i); });
+    const E = []; let L = 0;
+    for (let n = 0; n < NN; n++) { const ix = by[n]; if (ix.length < 2) continue;
+      const inT = new Uint8Array(ix.length), d = new Float64Array(ix.length).fill(Infinity), par = new Int32Array(ix.length).fill(-1); d[0] = 0;
+      for (let k = 0; k < ix.length; k++) { let m = -1; for (let i = 0; i < ix.length; i++) if (!inT[i] && (m < 0 || d[i] < d[m])) m = i; inT[m] = 1;
+        if (par[m] >= 0) { const a = P[ix[par[m]]], b = P[ix[m]]; L += d[m]; E.push([a[0], a[1], b[0], b[1], n]); }
+        for (let i = 0; i < ix.length; i++) if (!inT[i]) { const a = P[ix[m]], b = P[ix[i]], dd = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]); if (dd < d[i]) { d[i] = dd; par[i] = m; } } } }
+    let X = 0, H = 0;
+    for (let i = 0; i < E.length; i++) { const e = E[i];
+      for (let j = i + 1; j < E.length; j++) { const f = E[j]; if (f[4] === e[4]) continue; if (Math.max(e[0], e[2]) < Math.min(f[0], f[2]) || Math.max(f[0], f[2]) < Math.min(e[0], e[2]) || Math.max(e[1], e[3]) < Math.min(f[1], f[3]) || Math.max(f[1], f[3]) < Math.min(e[1], e[3])) continue;
+        if (segSeg([e[0], e[1]], [e[2], e[3]], [f[0], f[1]], [f[2], f[3]]) === 0) X++; }
+      for (const p of P) { if (p[2] === e[4]) continue; if (p[0] < Math.min(e[0], e[2]) - 2 || p[0] > Math.max(e[0], e[2]) + 2 || p[1] < Math.min(e[1], e[3]) - 2 || p[1] > Math.max(e[1], e[3]) + 2) continue; if (segPt(p[0], p[1], e[0], e[1], e[2], e[3]) < p[3] + 0.3) H++; } }
+    let S = 0; for (const p of parts) S += Math.abs(p.x - p.tx) + Math.abs(p.y - p.ty);
+    return L + 30 * X + 6 * H + 0.15 * S;
+  }
+  const snap = () => units.map(u => ({ x: u.x, y: u.y, r: u.r, ax: u.ax, m: u.m.slice() }));
+  const load = sv => sv.forEach((v, i) => { const u = units[i]; u.x = v.x; u.y = v.y; u.r = v.r; u.ax = v.ax; u.m = v.m.slice(); layout(u); });
+  let cur = cost(), best = cur, bestS = snap();
+  const iters = opt.iters || 7000, T0 = opt.T0 || 20, t0 = Date.now(), budget = opt.budget || 1200, span = Math.max(pcb.W, pcb.H);
+  for (let it = 0; it < iters && Date.now() - t0 < budget; it++) {
+    const T = T0 * Math.pow(0.003, it / iters), u = units[Math.floor(rnd() * units.length)], sv = { x: u.x, y: u.y, r: u.r, ax: u.ax, m: u.m.slice() }, mv = rnd();
+    let u2 = null, sv2 = null;
+    for (const p of u.m) p.placed = false;
+    if (mv < 0.45) { const d = Math.max(G, span * 0.45 * T / T0); u.y += (rnd() * 2 - 1) * d; if (u.k !== 'e') u.x += (rnd() * 2 - 1) * d; }
+    else if (mv < 0.6) { if (u.k === 'e') u.r ^= 2; else if (u.k === 'g' && u.m[0].f.base.lay === 'line' && u.m[0].f.pads.length === 2) u.r ^= 2; else u.r = (u.r + 1 + Math.floor(rnd() * 3)) & 3; }
+    else if (mv < 0.68 && u.k === 'g') u.ax ^= 1;
+    else if (mv < 0.85 && u.k === 'g') { const a = Math.floor(rnd() * u.m.length), b = Math.floor(rnd() * u.m.length); [u.m[a], u.m[b]] = [u.m[b], u.m[a]]; }
+    else { u2 = units[Math.floor(rnd() * units.length)]; if (u2 === u || u2.k !== u.k || (u.k === 'e' && u2.side !== u.side) || (u.k === 'g' && u2.m.length !== u.m.length)) { for (const p of u.m) p.placed = true; continue; }
+      sv2 = { x: u2.x, y: u2.y, r: u2.r, ax: u2.ax, m: u2.m.slice() }; for (const p of u2.m) p.placed = false; [u.x, u2.x] = [u2.x, u.x]; [u.y, u2.y] = [u2.y, u.y]; }
+    let okv = valid(u); if (okv) for (const p of u.m) p.placed = true;
+    if (okv && u2) { okv = valid(u2); if (okv) for (const p of u2.m) p.placed = true; }
+    const undo = () => { for (const p of u.m) p.placed = false; Object.assign(u, { x: sv.x, y: sv.y, r: sv.r, ax: sv.ax, m: sv.m }); layout(u); for (const p of u.m) p.placed = true;
+      if (u2) { for (const p of u2.m) p.placed = false; Object.assign(u2, { x: sv2.x, y: sv2.y, r: sv2.r, ax: sv2.ax, m: sv2.m }); layout(u2); for (const p of u2.m) p.placed = true; } };
+    if (!okv) { undo(); continue; }
+    const c = cost();
+    if (c <= cur || rnd() < Math.exp((cur - c) / T)) { cur = c; if (c < best) { best = c; bestS = snap(); } } else undo();
+  }
+  load(bestS);
+  pcb.pos = {}; for (const p of parts) pcb.pos[p.f.it.uid] = [p.x, p.y, p.r];
   return best;
 }
 // Rozmístit a natrasovat: několik variant rozmístění, každá se natrasuje, vybere se ta s nejmenším počtem nevedených spojů.
@@ -622,18 +775,19 @@ function autoplace(doc, opt) {
   opt = opt || {};
   const pcb = doc.pcb, t0 = Date.now(), budget = opt.budget || 8000;
   let best = null, k = 0;
-  const keep = r => { const n = r.failed, len = pcb.tracks.reduce((a, t) => a + t.pts.reduce((b, p, i) => i ? b + Math.hypot(p[0] - t.pts[i - 1][0], p[1] - t.pts[i - 1][1]) : 0, 0), 0);
+  const keep = (r, cost) => { const n = r.failed, len = cost;
     if (!best || n < best.n || (n === best.n && len < best.len)) best = { n, len, pos: JSON.parse(JSON.stringify(pcb.pos)), tracks: JSON.parse(JSON.stringify(pcb.tracks)) }; };
   // současné rozmístění je také kandidát (opakované „Rozmístit“ výsledek jen zlepšuje)
   const sc0 = scene(doc);
-  if (sc0.fps.length && sc0.fps.every(f => f.x > 0 && f.x < pcb.W && f.y > 0 && f.y < pcb.H)) { pcb.tracks = []; keep(autoroute(doc, { budget: 600 })); }
+  if (opt.tidy === false && sc0.fps.length && sc0.fps.every(f => f.x > 0 && f.x < pcb.W && f.y > 0 && f.y < pcb.H)) { pcb.tracks = []; const c = optimize(doc, { iters: 0 }); keep(autoroute(doc, { budget: 600 }), c); }
   if (opt.fromSchema !== false || !best) placeAll(doc);
   const base0 = JSON.parse(JSON.stringify(pcb.pos)), seed = opt.seed || 7;
   while (k === 0 || (best && best.n > 0 && Date.now() - t0 < budget - 1600)) {
     pcb.pos = JSON.parse(JSON.stringify(k % 2 && best ? best.pos : base0)); pcb.tracks = [];
-    optimize(doc, { seed: seed + k * 101, budget: 900, iters: k % 2 ? 4000 : 8000, T0: k % 2 ? 6 : 25 });
+    let c = opt.tidy === false ? null : tidyPlace(doc, { seed: seed + k * 101, budget: 1100 });
+    if (c === null) c = optimize(doc, { seed: seed + k * 101, budget: 1000, iters: k % 2 ? 5000 : 9000, T0: k % 2 ? 6 : 25 });
     const r = autoroute(doc, { budget: 700 });
-    keep(r); k++;
+    keep(r, c); k++;
     if (opt.maxTries && k >= opt.maxTries) break;
   }
   pcb.pos = best.pos; pcb.tracks = best.tracks;
@@ -898,5 +1052,5 @@ function fromFile(j, items) {
 }
 function hasData(p) { return !!(p && (Object.keys(p.pos).length || p.tracks.length)); }
 
-ES.PCB = { optimize, autoplace, fpRect, SIZES, WIDTHS, G, IN, empty, base, footprint, netsOf, scene, sync, placeAll, autoroute, addJumpers, routePair, ratsnest, drc, validate, detach, draw, svg, bom, toFile, fromFile, hasData, rotP, trackNear, snapPad, segPt };
+ES.PCB = { tidyPlace, optimize, autoplace, fpRect, SIZES, WIDTHS, G, IN, empty, base, footprint, netsOf, scene, sync, placeAll, autoroute, addJumpers, routePair, ratsnest, drc, validate, detach, draw, svg, bom, toFile, fromFile, hasData, rotP, trackNear, snapPad, segPt };
 })(typeof window !== 'undefined' ? window : this);
