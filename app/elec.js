@@ -461,11 +461,11 @@ function solveAll(st, S, dt) {
   const par = Array.from({ length: N + 1 }, (_, i) => i), fd = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
   const R = i => i < 0 ? N : i, uni = (a, b) => { a = fd(R(a)); b = fd(R(b)); if (a !== b) par[a] = b; };
   const srcNodes = [];
-  let A, b;
-  const stampG = (na, nb, g) => { const a = nd(na), c2 = nd(nb); if (a === -2 || c2 === -2) return; if (a >= 0) A[a][a] += g; if (c2 >= 0) A[c2][c2] += g; if (a >= 0 && c2 >= 0) { A[a][c2] -= g; A[c2][a] -= g; } };
-  const inj = (n, I) => { const k = nd(n); if (k >= 0) b[k] += I; };
+  let A, b, own = null, rec = []; // rec: příspěvky prvků do uzlů (pro proudy ve vodičích)
+  const stampG = (na, nb, g) => { const a = nd(na), c2 = nd(nb); if (a === -2 || c2 === -2) return; if (own) rec.push([own, na, nb, g]); if (a >= 0) A[a][a] += g; if (c2 >= 0) A[c2][c2] += g; if (a >= 0 && c2 >= 0) { A[a][c2] -= g; A[c2][a] -= g; } };
+  const inj = (n, I) => { const k = nd(n); if (k >= 0) b[k] += I; if (own && k !== -2) rec.push([own, n, null, -I]); };
   const vsrc = (np, nm, V, g) => { if (nd(np) === -2 || nd(nm) === -2) return; stampG(np, nm, g); inj(np, g * V); inj(nm, -g * V); };
-  const leave = (row, coefs, K) => { const r = nd(row); if (r < 0) return; for (const [n, g] of coefs) { const k = nd(n); if (k >= 0) A[r][k] += g; } b[r] -= K; };
+  const leave = (row, coefs, K) => { const r = nd(row); if (own && r !== -2) rec.push([own, row, coefs, K]); if (r < 0) return; for (const [n, g] of coefs) { const k = nd(n); if (k >= 0) A[r][k] += g; } b[r] -= K; };
   const sw = (c, i) => !!S.sw[c.it.uid];
   // diskrétní stavy: hradla, relé, stabilizátor
   const passes = [];
@@ -478,6 +478,7 @@ function solveAll(st, S, dt) {
     for (let iter = 0; iter < 120; iter++) {
       A = Array.from({ length: N }, () => new Float64Array(N)); b = new Float64Array(N);
       for (let k = 0; k < N; k++) A[k][k] += GMIN;
+      rec = [];
       const L = iter === 0; let djv = 0;
       const setJ = (k, v) => { djv = Math.max(djv, Math.abs(v - (S.jv[k] || 0))); S.jv[k] = v; };
       // tranzistor (Ebersův–Mollův model); p = 1 NPN, −1 PNP
@@ -494,6 +495,7 @@ function solveAll(st, S, dt) {
         stampG(nC, nE, GMIN); if (L) links.push([nB, nE], [nC, nE]);
       };
       for (const c of comps) {
+        own = c;
         const d = c.d, u = c.it.uid, t = c.it.t, n0 = net(c, 0), n1 = net(c, 1), sub = d.sub;
         const lk = (a, b2) => { if (L) links.push([a, b2]); };
         switch (sub) {
@@ -606,6 +608,7 @@ function solveAll(st, S, dt) {
           }
         }
       }
+      own = null;
       if (L) { for (const [a, b2] of links) if (nd(a) !== -2 && nd(b2) !== -2) uni(nd(a), nd(b2)); }
       // plovoucí části: přivázat k referenci přes místní „zem“
       if (L) {
@@ -651,8 +654,48 @@ function solveAll(st, S, dt) {
     }
     if (!changed) break;
   }
-  S.ref = ref; S.ok = ok;
+  S.ref = ref; S.ok = ok; S._rec = rec;
 }
+// ---------------------------------------------------------------- proudy ve vodičích (animace)
+// Z příspěvků prvků do uzlů se určí proud, který každou svorkou vtéká do prvku; v síti vodičů
+// (každý spoj = vodivost 1/délka) se pak dopočítá rozložení proudu po jednotlivých úsecích.
+E.flows = function (st) {
+  const S = st.elec; if (!S || !S._rec) return [];
+  const V = n => n === S.ref ? 0 : (S.V.get(n) || 0), into = new Map(), add = (c, n, I) => { let m = into.get(c); if (!m) into.set(c, m = new Map()); m.set(n, (m.get(n) || 0) + I); };
+  for (const [c, a, x, g] of S._rec) {
+    if (x === null) add(c, a, g);
+    else if (Array.isArray(x)) { let I = g; for (const [n, k] of x) I += k * V(n); add(c, a, I); }
+    else { const I = g * (V(a) - V(x)); add(c, a, I); add(c, x, -I); }
+  }
+  const ofKey = st.nets.ofKey, NODE = ES.NODE, hard = [];
+  for (const it of st.doc.items) if (it.type === NODE) hard.push([it.n[8], it.n[9]]);
+  const vid = new Map(), vxy = [], edges = [], vk = (x, y) => { const k = x + ',' + y; let i = vid.get(k); if (i === undefined) { i = vxy.length; vid.set(k, i); vxy.push([x, y, ofKey.get(k)]); } return i; };
+  for (const it of st.doc.items) {
+    if (!ES.WIRE.has(it.type)) continue; const w = [it.n[8], it.n[9], it.n[10], it.n[11]];
+    if (w[0] === w[2] && w[1] === w[3]) continue;
+    const pts = [[w[0], w[1]], ...hard.filter(([x, y]) => ES.onSeg(x, y, w)).sort((p, q) => Math.hypot(p[0] - w[0], p[1] - w[1]) - Math.hypot(q[0] - w[0], q[1] - w[1])), [w[2], w[3]]];
+    for (let i = 1; i < pts.length; i++) { const a = vk(pts[i - 1][0], pts[i - 1][1]), b = vk(pts[i][0], pts[i][1]); edges.push([a, b, 1 / Math.max(1, Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))]); }
+  }
+  // vtékající proudy do svorek
+  const src = new Float64Array(vxy.length);
+  for (const c of S.comps) {
+    const m = into.get(c); if (!m) continue; const pts = ES.termsOf(c.it), cnt = new Map();
+    c.tn.forEach(n => cnt.set(n, (cnt.get(n) || 0) + 1));
+    pts.forEach(([x, y], i) => { const v = vid.get(x + ',' + y), n = c.tn[i]; if (v === undefined || !m.has(n)) return; src[v] -= m.get(n) / cnt.get(n); });
+  }
+  // řešení po sítích
+  const byNet = new Map(); vxy.forEach((p, i) => { if (!byNet.has(p[2])) byNet.set(p[2], []); byNet.get(p[2]).push(i); });
+  const phi = new Float64Array(vxy.length);
+  for (const [, vs] of byNet) {
+    if (vs.length < 2) continue; const loc = new Map(vs.map((v, i) => [v, i])), n = vs.length;
+    if (n > 400) continue;
+    const A = Array.from({ length: n }, () => new Float64Array(n)), b = new Float64Array(n);
+    for (let i = 0; i < n; i++) { A[i][i] = 1e-7; b[i] = src[vs[i]]; }
+    for (const [a, c2, g] of edges) { const i = loc.get(a), j = loc.get(c2); if (i === undefined || j === undefined) continue; A[i][i] += g; A[j][j] += g; A[i][j] -= g; A[j][i] -= g; }
+    const x = gauss(A, b, n); if (!x) continue; vs.forEach((v, i) => { phi[v] = x[i]; });
+  }
+  return edges.map(([a, b, g]) => [vxy[a][0], vxy[a][1], vxy[b][0], vxy[b][1], g * (phi[a] - phi[b])]);
+};
 function it7(c, i) { const ca = c.it.t[4] === '1'; return ca ? [c.tn[8], c.tn[i], 1.8, 's' + i] : [c.tn[i], c.tn[8], 1.8, 's' + i]; }
 function gauss(A, b, n) {
   for (let i = 0; i < n; i++) {
@@ -688,6 +731,7 @@ E.step = function (st, dt) {
     runBoard(bd, st.t * 1000);
   }
   solveAll(st, S, dt);
+  S.flow = st.flowOn ? E.flows(st) : null;
   const Vn = n => n === S.ref ? 0 : (S.V.get(n) || 0);
   const live = [], ev = (k, s) => { if (!S.events.includes(s)) S.events.push(s); };
   for (const c of S.comps) {

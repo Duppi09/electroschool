@@ -188,6 +188,7 @@ function render() {
     for (let x = x0; x <= x1; x += step) for (let y = y0; y <= y1; y += step) ctx.fillRect(x - r / 2, y - r / 2, r, r);
   }
   drawScene(ctx, { sim, sel, link: linkedSet() });
+  if (sim && !sim.real && flowOn && sim.elec && sim.elec.flow) drawFlow(ctx, sim.elec.flow, sim.t);
   if (!sim) {
     // svorka, přes kterou vodič jen prochází, NENÍ spojená – červený kroužek upozorní žáka
     if (pcache.ver !== ver) {
@@ -228,6 +229,28 @@ function render() {
   }
   $('#pos').textContent = (sim ? 'čas ' + sim.t.toFixed(1) + ' s   ' : '') + 'x ' + mouse.x + '  y ' + mouse.y + '   ' + Math.round(view.s * 25) + ' %';
   updateInfo();
+}
+// ------------------------------------------------------------ animace proudu (smysl od + k −)
+let flowOn = (() => { try { return localStorage.getItem('es.flow') === '1'; } catch (e) { return false; } })();
+function setFlow(on) {
+  flowOn = on; try { localStorage.setItem('es.flow', on ? '1' : '0'); } catch (e) {}
+  if (sim) { sim.flowOn = on; if (sim.elec) sim.elec.flow = on ? ES.Elec.flows(sim) : null; }
+  syncFlowBtn(); render();
+}
+function syncFlowBtn() { const b = $('#flowbtn'); if (b) { b.classList.toggle('on', flowOn); b.setAttribute('aria-pressed', flowOn ? 'true' : 'false'); } }
+function drawFlow(c, flow, t) {
+  const GAP = 5;
+  c.save();
+  for (const [x1, y1, x2, y2, I] of flow) {
+    const a = Math.abs(I); if (a < 2e-5) continue;
+    const L = Math.hypot(x2 - x1, y2 - y1); if (L < 0.5) continue;
+    const lg = Math.log10(a / 1e-4), v = Math.max(3, Math.min(36, 7 + 6 * lg)), r = Math.max(0.45, Math.min(1.05, 0.65 + 0.12 * lg));
+    const ux = (x2 - x1) / L, uy = (y2 - y1) / L, sg = I > 0 ? 1 : -1;
+    const off = ((sg * t * v) % GAP + GAP) % GAP;
+    c.fillStyle = a > 0.5 ? '#ff3b2f' : a > 0.05 ? '#ff8a00' : '#ffb800'; c.strokeStyle = 'rgba(90,50,0,.55)'; c.lineWidth = 0.18;
+    for (let s = off; s < L; s += GAP) { c.beginPath(); c.arc(x1 + ux * s, y1 + uy * s, r, 0, 7); c.fill(); c.stroke(); }
+  }
+  c.restore();
 }
 function route(a, b, flip) {
   if (a[0] === b[0] || a[1] === b[1]) return [a, b];
@@ -781,6 +804,7 @@ window.addEventListener('keydown', e => {
   if (!mod && !e.altKey) {
     if (k === 'escape' && sim && mode !== 'pcb') { e.preventDefault(); simToggle(); return; }
     if (k === 'i') { cmd('info'); return; }
+    if (k === 'u' && mode === 'schema') { cmd('flow'); return; }
     if (k === 'f') { cmd('fit'); return; }
     if (k === '+' || k === '=') { cmd('zoomin'); return; }
     if (k === '-') { cmd('zoomout'); return; }
@@ -870,7 +894,7 @@ function simToggle() {
   else {
     tool.start = null; sel = new Set(); rdraft = null; rsel = new Set(); rwsel = -1;
     sim = ES.simStart(doc, mode === 'real'); sim.real = mode === 'real'; sim.byUid = new Map(sim.comps.map(c => [c.it.uid, c]));
-    sim.warn = nameWarnings();
+    sim.warn = nameWarnings(); sim.flowOn = flowOn;
     let last = performance.now();
     simTimer = setInterval(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; simTick(dt); }, 40);
   }
@@ -940,6 +964,7 @@ stage.addEventListener('drop', async e => { e.preventDefault(); const f = e.data
 async function cmd(c) {
   if (dlg.open) return;
   if (c === 'info') { setInfo(infoHidden); return; }
+  if (c === 'flow') { setFlow(!flowOn); return; }
   if (c === 'keys') { showKeys(); return; }
   if (c === 'print') { if (mode !== 'calc') printView(); return; }
   if (mode === 'pcb') { if (['copy', 'paste', 'selectall', 'sim', 'autoroute', 'reroute'].includes(c)) return; if (['delete', 'cut', 'rotate', 'fit', 'png', 'pexport', 'pplace', 'proute', 'pjump', 'pclear'].includes(c)) return pcmd(c); }
@@ -1677,7 +1702,7 @@ function pCustomSize() {
 const KEYS = [
   ['Všude', [['?  ·  F1  ·  ⌘/', 'tento přehled zkratek'], ['⌘1 / ⌘2 / ⌘3 / ⌘4', 'Schéma / Realita / DPS / Kalkulačky'], ['⌘N · ⌘O · ⌘S · ⇧⌘S', 'nový · otevřít · uložit · uložit jako'], ['⌘Z · ⇧⌘Z (⌘Y)', 'zpět · znovu'], ['⌘E', 'export obrázku PNG'], ['⌘P', 'tisk (schéma, realita; v DPS motiv k leptání 1 : 1)'],
     ['⌘R  ·  F5', 'spustit / zastavit simulaci'], ['Esc', 'zrušit akci, zpět na výběr (v simulaci ji zastaví)'], ['F  ·  ⌘0', 'zobrazit vše'], ['+ / −  (⌘+ / ⌘−)', 'přiblížit / oddálit'], ['mezerník + tažení', 'posun pohledu'],
-    ['/', 'hledat v paletě'], ['Q', 'přepnout poslední součástku / vodič ⇄ kurzor'], ['I', 'zapnout / vypnout informace o součástce']]],
+    ['/', 'hledat v paletě'], ['Q', 'přepnout poslední součástku / vodič ⇄ kurzor'], ['I', 'zapnout / vypnout informace o součástce'], ['U', 'animace proudu ve vodičích (Elektrotechnika, při simulaci)']]],
   ['Schéma', [['V', 'výběr'], ['W · N · E', 'vodič fázový / nulový (N) / ochranný (PE)'], ['A', 'automatické vodiče zap / vyp'], ['P', 'přetrasovat všechny vodiče'], ['T', 'text'], ['R', 'otočit výběr (při vkládání otočí vkládanou součástku)'],
     ['Enter', 'vlastnosti vybrané součástky'], ['⌫ · Delete', 'smazat výběr'], ['⌘C · ⌘X · ⌘V · ⌘D', 'kopírovat · vyjmout · vložit · duplikovat'], ['⌘A', 'vybrat vše'], ['šipky · ⇧ + šipky', 'posun výběru o 1 / 5 kroků rastru'], ['⇧ + klik', 'přidat / odebrat z výběru']]],
   ['Realita', [['V · W', 'výběr · vodič'], ['0 – 9', 'barva vodiče (0 = automaticky podle normy)'], ['Enter', 'vlastnosti vybraného přístroje'], ['⌫', 'smazat (při kreslení vodiče poslední zlom)'], ['šipky', 'posun přístroje']]],
@@ -1712,7 +1737,7 @@ function infoHTML(e, close) {
     (e.norm ? '<p class="norm">' + esc(e.norm) + '</p>' : '');
 }
 function updateInfo() {
-  const btn = $('#infobtn'); if (btn) btn.classList.toggle('on', !infoHidden);
+  const btn = $('#infobtn'); if (btn) btn.classList.toggle('on', !infoHidden); syncFlowBtn();
   const I = window.ES_INFO;
   // DPS nemá paletu – plovoucí panel nad deskou
   const box = $('#info');

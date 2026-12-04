@@ -156,4 +156,10 @@ if (typeof readFile === 'function') { let src = null; try { src = readFile('tool
     go(0.2); [0, 1, 2, 3].forEach(press); press(1); press(3);
     ok(!bd.err && [9, 10, 11, 12].map(p => bd.out['D' + p] || 0).join('') === '0101', 'RF 433: naučeno A–D, B a D sepnuly K2 a K4 (' + (bd.err || bd.serial.slice(-1)[0]) + ')');
     const st2 = ES.simStart(doc, false); for (let t = 0; t < 0.2; t += 0.04) ES.simStep(st2, 0.04); ok(/Pripraveno/.test(st2.elec.boards[0].serial.join()), 'EEPROM vydrží restart simulace'); } }
+// proudy ve vodičích (animace): baterie 9 V, R1 1 kΩ + LED v sérii a paralelně R2 1 kΩ
+{ const { doc } = mk([[20200, 0, 0, { t6: 9, t7: 0 }], [20210, 12, 0, { t6: '1k' }], [20222, 24, 0], [20210, 36, 0, { t6: '1k' }]],
+    [[0, 0, 12, 0], [12, 12, 24, 0], [24, 12, 0, 12], [12, 0, 36, 0], [36, 12, 24, 12]]);
+  const st = ES.simStart(doc, false); st.flowOn = true; for (let i = 0; i < 5; i++) ES.simStep(st, 0.04);
+  const f = st.elec.flow, I = (a, b) => { const e = f.find(x => x[0] === a[0] && x[1] === a[1] && x[2] === b[0] && x[3] === b[1]); return e ? e[4] : NaN; };
+  ok(near(I([0, 0], [12, 0]), 0.0161, 0.0004) && near(I([12, 0], [36, 0]), 0.009, 0.0002) && near(I([12, 12], [24, 0]), 0.0071, 0.0004), 'proudy ve vodičích: ' + f.map(x => (x[4] * 1000).toFixed(2)).join(', ') + ' mA'); }
 print(fails ? fails + ' CHYB' : 'VŠE OK');

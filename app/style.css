@@ -156,6 +156,8 @@ button.primary2 { border-color: var(--accent); color: var(--accent); font-weight
 #info .norm { color: var(--muted); font-size: 11px; margin-top: 6px; }
 #info .x { position: absolute; top: 6px; right: 6px; min-height: 0; width: 26px; height: 26px; padding: 0; border: 0; background: transparent; font-size: 18px; color: var(--muted); }
 #infobtn.on { border-color: var(--accent); color: var(--accent); }
+#flowbtn.on { background: #ffb800; border-color: #e09a00; color: #3a2600; font-weight: 600; }
+body.real #flowbtn, body.pcb #flowbtn, body.calc #flowbtn { display: none; }
 @media (max-width: 700px) { #info { width: auto; left: 12px; max-height: 45%; } }
 /* informace o součástce v levém panelu */
 .palinfo { position: sticky; bottom: -6px; z-index: 3; margin: 8px -6px -6px; padding: 9px 10px 8px; background: var(--panel); border-top: 1px solid var(--line); box-shadow: 0 -6px 12px rgba(0,0,0,.08); max-height: 36vh; overflow-y: auto; font-size: 12px; line-height: 1.42; user-select: text; -webkit-user-select: text; }
