@@ -10,6 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
+<script>try { const t = localStorage.getItem('es.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
 </head>
 <body>
 <header id="bar">
@@ -42,6 +43,7 @@
     <button data-cmd="print" title="Tisk (⌘P) – v DPS motiv k leptání v měřítku 1 : 1">Tisk</button>
     <button id="infobtn" data-cmd="info" title="Informace o součástce: k čemu slouží, proč se používá, příklady (I)">ⓘ</button>
     <button data-cmd="keys" title="Klávesové zkratky (?)">⌨</button>
+    <button id="themebtn" data-cmd="theme" title="Motiv: světlý / tmavý">◐</button>
   </div>
   <div class="grp sc">
     <button id="autort" data-cmd="autoroute" title="Vodič: klepnete na dva body a všechny vodiče se automaticky přepočítají bez překryvů (A)">Automatické vodiče</button>

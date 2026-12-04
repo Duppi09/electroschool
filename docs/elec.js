@@ -270,6 +270,8 @@ E.BOARDS = BOARDS;
 function pinName(B, p) { if (p >= B.A0 && p < B.A0 + B.nA) return 'A' + (p - B.A0); return 'D' + p; }
 function drawBoard(c, it, d, S, T, sim) {
   const B = BOARDS[d.board], r = S.r, small = B.h < 25;
+  // deska vypadá jako skutečná – v tmavém režimu se nepřebarvuje (jen vývody kolem ní)
+  const th = c.themed, ink = th && ES.themeColor ? ES.themeColor(INK) : INK; c.themed = false;
   c.fillStyle = B.color; c.fillRect(B.x0, 2, B.w - B.x0 - 2, B.h - 4); c.strokeRect(B.x0, 2, B.w - B.x0 - 2, B.h - 4);
   if (B.usb) { c.fillStyle = '#c9ccd1'; c.fillRect(B.x0 - 3, 6, 6, 6); c.strokeRect(B.x0 - 3, 6, 6, 6); }
   const title = (name(it) ? name(it) + ' · ' : '') + d.name.replace('Arduino ', 'ARDUINO ');
@@ -284,7 +286,7 @@ function drawBoard(c, it, d, S, T, sim) {
   for (const p of B.pins) {
     const pw = /^D(\d+)$/.test(p.n) && B.pwm.includes(+p.n.slice(1)), lab = p.n + (pw ? '~' : '');
     const st = r && r.pins && r.pins[p.n], col = /GND/.test(p.n) ? '#d6d6d6' : /5V|3V3|VIN/.test(p.n) ? '#ffb3a8' : /^A/.test(p.n) ? '#ffe28a' : '#fff';
-    c.save(); c.strokeStyle = st === undefined ? INK : st.out ? (st.v > 0.5 ? '#d92b2b' : '#2b5fd9') : INK;
+    c.save(); c.strokeStyle = st === undefined ? ink : st.out ? (st.v > 0.5 ? '#d92b2b' : '#2b5fd9') : ink;
     c.font = F; c.fillStyle = col; c.textBaseline = 'middle';
     if (p.side === 't') { line(c, p.x, 0, p.x, 2); c.fillStyle = '#111'; c.fillRect(p.x - 1, 2, 2, 1.4); c.fillStyle = col; c.translate(p.x, 3.8); c.rotate(-Math.PI / 2); c.textAlign = 'right'; c.fillText(lab, 0, 0.05); }
     else if (p.side === 'b') { line(c, p.x, B.h - 2, p.x, B.h); c.fillStyle = '#111'; c.fillRect(p.x - 1, B.h - 3.4, 2, 1.4); c.fillStyle = col; c.translate(p.x, B.h - 3.8); c.rotate(-Math.PI / 2); c.textAlign = 'left'; c.fillText(lab, 0, 0.05); }
@@ -300,6 +302,7 @@ function drawBoard(c, it, d, S, T, sim) {
     c.fillStyle = 'rgba(20,20,24,.92)'; c.fillRect(B.x0, y0, w, 3 + lines.length * 2.6); c.fillStyle = r.err ? '#ff8a80' : '#9cff9c';
     c.save(); c.font = '2px Menlo, monospace'; c.textAlign = 'left'; c.textBaseline = 'top'; lines.forEach((s, i) => c.fillText(String(s).slice(0, Math.floor(w / 1.25)), B.x0 + 1, y0 + 1.2 + i * 2.6)); c.restore();
   }
+  if (th !== undefined) c.themed = th;
 }
 
 // ------------------------------------------------------------ programy pro Arduino

@@ -1,9 +1,9 @@
 :root {
-  --bg: #f3f3f5; --panel: #ffffff; --line: #d9d9de; --text: #1d1d1f; --muted: #6e6e73; --accent: #0a66e8; --hover: #ececf0; --paper-edge: #c9c9cf;
+  --bg: #f3f3f5; --panel: #ffffff; --line: #d9d9de; --text: #1d1d1f; --muted: #6e6e73; --accent: #0a66e8; --hover: #ececf0; --paper-edge: #c9c9cf; --tool: #ffffff; --stage: #8f9299; --warn: #c25400; --err: #d92b2b; color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #1e1e20; --panel: #2a2a2d; --line: #3d3d42; --text: #f2f2f4; --muted: #a0a0a6; --accent: #4c9bff; --hover: #38383c; --paper-edge: #000; }
-}
+/* tmavý režim: podle systému (Auto), nebo vynuceně přepínačem ◐ (data-theme na <html>) */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #1e1e20; --panel: #2a2a2d; --line: #3d3d42; --text: #f2f2f4; --muted: #a0a0a6; --accent: #4c9bff; --hover: #38383c; --paper-edge: #000; --tool: #232326; --stage: #151517; --warn: #ff9f43; --err: #ff6b6b; color-scheme: dark; } }
+:root[data-theme="dark"] { --bg: #1e1e20; --panel: #2a2a2d; --line: #3d3d42; --text: #f2f2f4; --muted: #a0a0a6; --accent: #4c9bff; --hover: #38383c; --paper-edge: #000; --tool: #232326; --stage: #151517; --warn: #ff9f43; --err: #ff6b6b; color-scheme: dark; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 13px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; user-select: none; -webkit-user-select: none; overflow: hidden; }
@@ -14,7 +14,7 @@ button, select { font: inherit; color: var(--text); background: var(--bg); borde
 button:hover, select:hover { background: var(--hover); }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; min-width: 118px; }
 button.primary.running { background: #d92b2b; border-color: #d92b2b; }
-#simmsg { color: #d92b2b; font-weight: 600; margin-right: 8px; max-width: 420px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#simmsg { color: var(--err); font-weight: 600; margin-right: 8px; max-width: 420px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 main { flex: 1; display: flex; min-height: 0; }
 .pal { width: 214px; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line); padding: 6px; flex-shrink: 0; }
 .pal h3 { margin: 10px 4px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; cursor: pointer; }
@@ -23,15 +23,13 @@ main { flex: 1; display: flex; min-height: 0; }
 .pal h3.closed::before { content: "▸ "; }
 .pal h3.closed + .items { display: none; }
 .items { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
-.tool { aspect-ratio: 1; border: 1px solid transparent; border-radius: 6px; background: #fff; padding: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; }
-@media (prefers-color-scheme: dark) { .tool { background: #e9e9ee; } }
+.tool { aspect-ratio: 1; border: 1px solid transparent; border-radius: 6px; background: var(--tool); padding: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; }
 .tool canvas { width: 100%; height: 100%; display: block; }
-.tool.text { font-size: 11px; color: #1d1d1f; font-weight: 600; }
+.tool.text { font-size: 11px; color: var(--text); font-weight: 600; }
 .tool:hover { border-color: var(--muted); }
 .tool.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 body.simulating .pal { opacity: .35; pointer-events: none; }
-#stage { flex: 1; position: relative; min-width: 0; background: #8f9299; }
-@media (prefers-color-scheme: dark) { #stage { background: #151517; } }
+#stage { flex: 1; position: relative; min-width: 0; background: var(--stage); }
 #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #status { display: flex; justify-content: space-between; gap: 12px; padding: 4px 10px; background: var(--panel); border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; }
 #hint { overflow: hidden; text-overflow: ellipsis; }
@@ -69,7 +67,7 @@ body.calc #calcview { display: block; }
 .out td:last-child { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; padding-left: 10px; }
 .out tr.hl td:last-child { font-weight: 700; color: var(--accent); }
 .out .note { color: var(--muted); font-size: 12px; margin: 6px 0 0; line-height: 1.4; }
-.out .warn { color: #c25400; font-size: 12px; margin: 6px 0 0; font-weight: 600; }
+.out .warn { color: var(--warn); font-size: 12px; margin: 6px 0 0; font-weight: 600; }
 .out .err { color: var(--muted); margin: 0; }
 
 /* realita */
@@ -80,7 +78,7 @@ body.real .grp.rl { display: flex; }
 body.real button[data-cmd="rotate"] { display: none; }
 body.calc .grp.rl { display: none; }
 .pal .swatch { aspect-ratio: 1; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid var(--line); }
-.pal .swatch.active { box-shadow: 0 0 0 2px var(--accent); border-color: #fff; }
+.pal .swatch.active { box-shadow: 0 0 0 2px var(--accent); border-color: var(--panel); }
 #rpalette .items { grid-template-columns: repeat(4, 1fr); }
 #rpalette .items:has(.swatch) { grid-template-columns: repeat(5, 1fr); gap: 6px; padding: 2px 4px; }
 .pal h3 small { display: block; font-size: 10px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); opacity: .8; margin: 1px 0 0 12px; }
@@ -125,7 +123,6 @@ body.real #tbr { display: flex; }
 .tbt.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); background: var(--panel); }
 .tbt.last { margin-left: 6px; }
 .tbt.last.empty { opacity: .55; }
-@media (prefers-color-scheme: dark) { .tbt canvas { background: #e9e9ee; border-radius: 4px; } }
 @media (pointer: coarse) { .tbt { min-width: 40px; height: 36px; } .tbt canvas { width: 28px; height: 28px; } }
 /* hlavička palety: sady + hledání (zůstává nahoře) */
 .palhead { position: sticky; top: -6px; z-index: 3; background: var(--panel); margin: -6px -6px 4px; padding: 6px 6px 6px; border-bottom: 1px solid var(--line); }
@@ -179,3 +176,5 @@ dialog:has(.keys) { max-width: 560px; }
 .keys td { padding: 3px 6px 3px 0; vertical-align: top; }
 .keys td:first-child { white-space: nowrap; width: 1%; padding-right: 12px; }
 kbd { font: 600 11.5px -apple-system, BlinkMacSystemFont, Menlo, monospace; background: var(--bg); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; }
+/* přepínač motivu */
+#themebtn { min-width: 32px; font-size: 15px; }

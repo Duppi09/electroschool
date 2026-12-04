@@ -413,5 +413,40 @@ function drawItem(c, it, opt) {
   }
 }
 
+// ---- tmavý režim: barvy kreslené na plátno se přemapují (papír tmavý, inkoust světlý, barvy zůstanou čitelné)
+const THEME = { dark: false }, TCACHE = new Map();
+function themeColor(v) {
+  if (!THEME.dark || typeof v !== 'string') return v;
+  let r = TCACHE.get(v); if (r !== undefined) return r;
+  r = v; let m, R, G, B, A = 1, s = v.trim().toLowerCase();
+  if (s === 'white') s = '#fff'; else if (s === 'black') s = '#000';
+  if ((m = /^#([0-9a-f]{3,8})$/.exec(s))) { let h = m[1]; if (h.length <= 4) h = h.split('').map(c => c + c).join(''); R = parseInt(h.slice(0, 2), 16); G = parseInt(h.slice(2, 4), 16); B = parseInt(h.slice(4, 6), 16); if (h.length === 8) A = parseInt(h.slice(6, 8), 16) / 255; }
+  else if ((m = /^rgba?\(([^)]*)\)$/.exec(s))) { const q = m[1].split(',').map(parseFloat); [R, G, B] = q; if (q.length > 3) A = q[3]; }
+  if (R !== undefined) {
+    const mx = Math.max(R, G, B) / 255, mn = Math.min(R, G, B) / 255, L = (mx + mn) / 2, d = mx - mn;
+    let H = 0, S = d === 0 ? 0 : d / (1 - Math.abs(2 * L - 1));
+    if (d) { const r1 = R / 255, g1 = G / 255, b1 = B / 255; H = mx === r1 ? ((g1 - b1) / d) % 6 : mx === g1 ? (b1 - r1) / d + 2 : (r1 - g1) / d + 4; H *= 60; if (H < 0) H += 360; }
+    let L2 = L;
+    if (S < 0.18) L2 = 0.12 + 0.78 * (1 - L);            // šedé: papír ↔ inkoust
+    else if (L > 0.78) { L2 = 0.2 + (1 - L) * 0.9; S = Math.min(S, 0.55); } // pastelové výplně → tlumené tmavé
+    else if (L < 0.4) L2 = Math.min(0.72, 1 - L);        // tmavé sytě barvy → světlejší
+    const c = (1 - Math.abs(2 * L2 - 1)) * S, x = c * (1 - Math.abs((H / 60) % 2 - 1)), o = L2 - c / 2;
+    const [a, b, e] = H < 60 ? [c, x, 0] : H < 120 ? [x, c, 0] : H < 180 ? [0, c, x] : H < 240 ? [0, x, c] : H < 300 ? [x, 0, c] : [c, 0, x];
+    r = 'rgba(' + Math.round((a + o) * 255) + ',' + Math.round((b + o) * 255) + ',' + Math.round((e + o) * 255) + ',' + A + ')';
+  }
+  TCACHE.set(v, r); return r;
+}
+// kontext plátna, jehož barvy se v tmavém režimu přemapují (jen když c.themed === true)
+function themeCtx(c) {
+  if (!c || c.__th) return c; c.__th = true; c.themed = true;
+  const P = Object.getPrototypeOf(c);
+  for (const k of ['fillStyle', 'strokeStyle']) {
+    const d = Object.getOwnPropertyDescriptor(P, k) || Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, k); let orig = d.get.call(c);
+    Object.defineProperty(c, k, { configurable: true, get() { return orig; }, set(v) { orig = v; d.set.call(c, c.themed ? themeColor(v) : v); } });
+  }
+  return c;
+}
+ES.THEME = THEME; ES.themeColor = themeColor; ES.themeCtx = themeCtx;
+
 ES.drawItem = drawItem; ES.viaColor = viaColor; ES.potColor = potColor; ES.LAMP = LAMP; ES.LAMP_NAME = LAMP_NAME; ES.POT_COLOR = POT_COLOR;
 })(window);

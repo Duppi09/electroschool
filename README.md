@@ -191,6 +191,9 @@ přetažením do okna nebo přes „Otevřít v aplikaci“ ve Finderu. Ukázky 
 - **Simulace (⌘R):** jističe a vypínače se zapínají kliknutím, tlačítka držením myši (Shift+klik = zůstane stisknuté),
   klik na tepelné relé = vybavení. Kontakty se řídí cívkou / tlačítkem se **stejným označením**.
 - Vodiče se v simulaci barví podle potenciálu (L1 hnědá, L2 černá, L3 šedá, N modrá, PE zelená). Zkrat vybaví jistič.
+- **Tmavý režim:** tlačítko ◐ v horní liště přepíná světlý / tmavý motiv (pravé tlačítko nebo dlouhý stisk = automaticky podle systému);
+  na Macu také v menu Zobrazení. Přizpůsobí se lišta, paleta, dialogy, kalkulačky, schéma (tmavý papír, světlé značky, barvy simulace
+  zůstávají čitelné) i montážní deska v Realitě. Export PNG a tisk zůstávají vždy na bílém papíře.
 
 ## Měření a ochrany
 - **Voltmetr, ampérmetr** (paleta *Měření*): v simulaci ukazují hodnotu na displeji. Ampérmetr zapojený přímo na síť je zkrat.

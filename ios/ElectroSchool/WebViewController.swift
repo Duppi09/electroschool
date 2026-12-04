@@ -88,6 +88,10 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let m = message.body as? [String: Any], let cmd = m["cmd"] as? String else { return }
         switch cmd {
+        case "theme":
+            let pref = (m["pref"] as? String) ?? "auto"
+            let style: UIUserInterfaceStyle = pref == "dark" ? .dark : pref == "light" ? .light : .unspecified
+            view.window?.overrideUserInterfaceStyle = style; overrideUserInterfaceStyle = style
         case "log":
             print("[web] \((m["text"] as? String) ?? "")")
         case "ready":

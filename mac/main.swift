@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
     var dirty = false
     var closing = false
     var printWeb: WKWebView?
+    var themeItems: [NSMenuItem] = []
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildMenu()
@@ -63,6 +64,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             dirty = (m["dirty"] as? Bool) ?? false
             window.title = ((m["name"] as? String) ?? "") + " – ElectroSchool"
             window.isDocumentEdited = dirty
+        case "theme":
+            let pref = (m["pref"] as? String) ?? "auto"
+            NSApp.appearance = pref == "dark" ? NSAppearance(named: .darkAqua) : pref == "light" ? NSAppearance(named: .aqua) : nil
+            themeItems.forEach { $0.state = ($0.representedObject as? String) == "theme-" + pref ? .on : .off }
         case "open":
             let p = NSOpenPanel()
             p.allowedFileTypes = ["cad", "CAD"]; p.allowsMultipleSelection = false
@@ -215,7 +220,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKSc
             item("Vybrat vše", "selectall", "a", edit: true), .separator(),
             item("Otočit", "rotate"), item("Smazat", "delete"),
         ])
-        sub("Zobrazení", [item("Přiblížit", "zoomin", "+"), item("Oddálit", "zoomout", "-"), item("Zobrazit vše", "fit", "0")])
+        themeItems = [item("Motiv podle systému", "theme-auto"), item("Světlý motiv", "theme-light"), item("Tmavý motiv", "theme-dark")]
+        sub("Zobrazení", [item("Přiblížit", "zoomin", "+"), item("Oddálit", "zoomout", "-"), item("Zobrazit vše", "fit", "0"), .separator()] + themeItems)
         sub("Simulace", [item("Spustit / zastavit simulaci", "sim", "r")])
         sub("Nástroje", [tab("Schéma", "schema", "1"), tab("Realita", "real", "2"), tab("DPS (plošný spoj)", "pcb", "3"), tab("Kalkulačky", "calc", "4")])
         sub("Nápověda", [item("Klávesové zkratky", "keys", "/")])

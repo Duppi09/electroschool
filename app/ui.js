@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 const ES = window.ES, $ = s => document.querySelector(s);
-const cv = $('#cv'), ctx = cv.getContext('2d'), stage = $('#stage'), dlg = $('#dlg'), form = $('#dlgform');
+const cv = $('#cv'), ctx = ES.themeCtx(cv.getContext('2d')), stage = $('#stage'), dlg = $('#dlg'), form = $('#dlgform');
 const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.es;
 const G = 3, snap = v => Math.round(v / G) * G;
 
@@ -170,7 +170,7 @@ function drawScene(c, opt) {
 }
 let pcache = { ver: -1, pts: [] }, passHover = false, ncache = { ver: -1, nets: null }, selNetHint = null;
 function render() {
-  resize();
+  resize(); ctx.themed = mode !== 'real' && mode !== 'pcb';
   if (mode === 'real') { renderReal(); updateInfo(); return; }
   if (mode === 'pcb') { renderPCB(); updateInfo(); return; }
   const dpr = window.devicePixelRatio || 1, W = cv.width / dpr, H = cv.height / dpr;
@@ -965,6 +965,8 @@ async function cmd(c) {
   if (dlg.open) return;
   if (c === 'info') { setInfo(infoHidden); return; }
   if (c === 'flow') { setFlow(!flowOn); return; }
+  if (c === 'theme') { setTheme(themePref === 'auto' ? (themeMQ && themeMQ.matches ? 'light' : 'dark') : themePref === 'dark' ? 'light' : 'dark'); return; }
+  if (/^theme-(auto|light|dark)$/.test(c)) { setTheme(c.slice(6)); return; }
   if (c === 'keys') { showKeys(); return; }
   if (c === 'print') { if (mode !== 'calc') printView(); return; }
   if (mode === 'pcb') { if (['copy', 'paste', 'selectall', 'sim', 'autoroute', 'reroute'].includes(c)) return; if (['delete', 'cut', 'rotate', 'fit', 'png', 'pexport', 'pplace', 'proute', 'pjump', 'pclear'].includes(c)) return pcmd(c); }
@@ -1059,7 +1061,7 @@ function buildPalette(bodyOnly) {
   const section = (name, norm) => { const h = secHead(name, norm); h.onclick = () => h.classList.toggle('closed'); const d = document.createElement('div'); d.className = 'items'; body.append(h, d); return d; };
   const add = (box, titleText, t) => {
     const b = document.createElement('button'); b.className = 'tool'; b.title = titleText; b._tool = t;
-    const c = document.createElement('canvas'); c.width = c.height = 96; toolIcon(t)(c.getContext('2d')); b.append(c);
+    const c = document.createElement('canvas'); c.width = c.height = 96; toolIcon(t)(ES.themeCtx(c.getContext('2d'))); b.append(c);
     b.onclick = () => setTool(Object.assign({}, t)); palHoverOn(b, t.kind === 'place' || t.kind === 'gfx' || t.kind === 'text' ? t.type : null); box.append(b);
   };
   const q = fold(pq.trim()); let found = 0;
@@ -1085,7 +1087,7 @@ function markTools() {
 }
 // ---- nástroje v horní liště a přepínání poslední součástka / kurzor (Q)
 let lastTool = null, lastRTool = null, lastBtn = null, lastRBtn = null, rWireCanvas = null;
-const tbCanvas = draw => { const c = document.createElement('canvas'); c.width = c.height = 48; const x = c.getContext('2d'); x.scale(0.5, 0.5); draw(x); return c; };
+const tbCanvas = draw => { const c = document.createElement('canvas'); c.width = c.height = 48; const x = ES.themeCtx(c.getContext('2d')); x.scale(0.5, 0.5); draw(x); return c; };
 function buildToolbar() {
   const mkb = (box, title, content, fn) => { const b = document.createElement('button'); b.className = 'tbt'; b.title = title; if (typeof content === 'string') b.textContent = content; else b.append(content); b.onclick = () => { fn(); b.blur(); }; box.append(b); return b; };
   const s = $('#tbs'); s.innerHTML = '';
@@ -1100,7 +1102,7 @@ function buildToolbar() {
 }
 function drawLastBtns() {
   for (const [b, t, real] of [[lastBtn, lastTool, false], [lastRBtn, lastRTool, true]]) {
-    if (!b) continue; const c = b.querySelector('canvas'), x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 48, 48); x.scale(0.5, 0.5);
+    if (!b) continue; const c = b.querySelector('canvas'), x = ES.themeCtx(c.getContext('2d')); x.themed = !real; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 48, 48); x.scale(0.5, 0.5);
     b.classList.toggle('empty', !t);
     if (!t) { x.fillStyle = '#8a8a90'; x.font = 'bold 44px -apple-system, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('⇄', 48, 50); continue; }
     if (real) realIcon(t)(x); else toolIcon(t)(x);
@@ -1151,12 +1153,12 @@ function rHit(x, y, devFirst) {
 function renderReal() {
   const dpr = window.devicePixelRatio || 1, W = cv.width / dpr, H = cv.height / dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = '#d3d6db'; ctx.fillRect(0, 0, W, H);
+  const dk = ES.THEME.dark; ctx.fillStyle = dk ? '#34373c' : '#d3d6db'; ctx.fillRect(0, 0, W, H);
   const sc = rScene();
   ctx.translate(rview.ox, rview.oy); ctx.scale(rview.s, rview.s);
   if (rview.s > 1) { // montážní deska s rastrem
     const x0 = Math.floor(-rview.ox / rview.s / 10) * 10, y0 = Math.floor(-rview.oy / rview.s / 10) * 10, x1 = (W - rview.ox) / rview.s, y1 = (H - rview.oy) / rview.s, r = 0.5;
-    ctx.fillStyle = '#b9bdc4'; for (let x = x0; x <= x1; x += 10) for (let y = y0; y <= y1; y += 10) ctx.fillRect(x - r / 2, y - r / 2, r, r);
+    ctx.fillStyle = dk ? '#4a4e55' : '#b9bdc4'; for (let x = x0; x <= x1; x += 10) for (let y = y0; y <= y1; y += 10) ctx.fillRect(x - r / 2, y - r / 2, r, r);
   }
   R.drawScene(ctx, doc, sc, { sim, sel: rsel, wsel: rwsel, wbad: rbad, fast: !!(rdrag && rdrag.kind === 'move' && rdrag.moved) });
   if (rcmp) for (const k of rcmp) { const t = sc.T.get(k); if (t) { ctx.strokeStyle = '#e53935'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(t.x, t.y, 4.6, 0, 7); ctx.stroke(); } }
@@ -1412,7 +1414,7 @@ function buildRealPalette(bodyOnly) {
   if (!bodyOnly || !body) { pal.innerHTML = ''; body = palHead(pal); } else body.innerHTML = '';
   const section = (name, norm) => { const h = secHead(name, norm); h.onclick = () => h.classList.toggle('closed'); const d = document.createElement('div'); d.className = 'items'; body.append(h, d); return d; };
   const tb = (box, title, t, content) => { const b = document.createElement('button'); b.className = 'tool'; b.title = title; b._rt = t; if (typeof content === 'string') { b.classList.add('text'); b.textContent = content; } else b.append(content); b.onclick = () => rSetTool(Object.assign({}, t)); box.append(b); return b; };
-  const drawW = () => { if (!rWireCanvas) return; const c = rWireCanvas.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 48, 48); c.scale(0.5, 0.5); realIcon({ kind: 'wire' })(c); drawLastBtns(); };
+  const drawW = () => { if (!rWireCanvas) return; const c = ES.themeCtx(rWireCanvas.getContext('2d')); c.themed = false; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 48, 48); c.scale(0.5, 0.5); realIcon({ kind: 'wire' })(c); drawLastBtns(); };
   drawW();
   const q = fold(pq.trim());
   const sw = q ? null : section('Barva vodiče', 'A = automaticky podle normy');
@@ -1707,7 +1709,7 @@ function pCustomSize() {
 const KEYS = [
   ['Všude', [['?  ·  F1  ·  ⌘/', 'tento přehled zkratek'], ['⌘1 / ⌘2 / ⌘3 / ⌘4', 'Schéma / Realita / DPS / Kalkulačky'], ['⌘N · ⌘O · ⌘S · ⇧⌘S', 'nový · otevřít · uložit · uložit jako'], ['⌘Z · ⇧⌘Z (⌘Y)', 'zpět · znovu'], ['⌘E', 'export obrázku PNG'], ['⌘P', 'tisk (schéma, realita; v DPS motiv k leptání 1 : 1)'],
     ['⌘R  ·  F5', 'spustit / zastavit simulaci'], ['Esc', 'zrušit akci, zpět na výběr (v simulaci ji zastaví)'], ['F  ·  ⌘0', 'zobrazit vše'], ['+ / −  (⌘+ / ⌘−)', 'přiblížit / oddálit'], ['mezerník + tažení', 'posun pohledu'],
-    ['/', 'hledat v paletě'], ['Q', 'přepnout poslední součástku / vodič ⇄ kurzor'], ['I', 'zapnout / vypnout informace o součástce'], ['U', 'animace proudu ve vodičích (Elektrotechnika, při simulaci)']]],
+    ['/', 'hledat v paletě'], ['Q', 'přepnout poslední součástku / vodič ⇄ kurzor'], ['I', 'zapnout / vypnout informace o součástce'], ['U', 'animace proudu ve vodičích (Elektrotechnika, při simulaci)'], ['◐ (tlačítko)', 'světlý / tmavý motiv; pravé tlačítko nebo dlouhý stisk = automaticky podle systému']]],
   ['Schéma', [['V', 'výběr'], ['W · N · E', 'vodič fázový / nulový (N) / ochranný (PE)'], ['A', 'automatické vodiče zap / vyp'], ['P', 'přetrasovat všechny vodiče'], ['T', 'text'], ['R', 'otočit výběr (při vkládání otočí vkládanou součástku)'],
     ['Enter', 'vlastnosti vybrané součástky'], ['⌫ · Delete', 'smazat výběr'], ['⌘C · ⌘X · ⌘V · ⌘D', 'kopírovat · vyjmout · vložit · duplikovat'], ['⌘A', 'vybrat vše'], ['šipky · ⇧ + šipky', 'posun výběru o 1 / 5 kroků rastru'], ['⇧ + klik', 'přidat / odebrat z výběru']]],
   ['Realita', [['V · W', 'výběr · vodič'], ['0 – 9', 'barva vodiče (0 = automaticky podle normy)'], ['Enter', 'vlastnosti vybraného přístroje'], ['⌫', 'smazat (při kreslení vodiče poslední zlom)'], ['šipky', 'posun přístroje']]],
@@ -1782,6 +1784,25 @@ function setTab(t) {
   if (t === 'real' && !rview.fitted) rFit(); else render();
 }
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => { setTab(b.dataset.tab); b.blur(); }));
+// ------------------------------------------------------------ motiv: automaticky podle systému / světlý / tmavý
+let themePref = (() => { try { const v = localStorage.getItem('es.theme'); return v === 'light' || v === 'dark' ? v : 'auto'; } catch (e) { return 'auto'; } })();
+const themeMQ = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+function applyTheme(rebuild) {
+  const dark = themePref === 'dark' || (themePref === 'auto' && !!(themeMQ && themeMQ.matches)), root = document.documentElement;
+  if (themePref === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', themePref);
+  const changed = ES.THEME.dark !== dark; ES.THEME.dark = dark;
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', dark ? '#1e1e20' : '#f3f3f5');
+  const b = $('#themebtn'); if (b) { b.textContent = themePref === 'auto' ? '◐' : dark ? '☾' : '☀︎'; b.title = 'Motiv: ' + (themePref === 'auto' ? 'automaticky podle systému (teď ' + (dark ? 'tmavý' : 'světlý') + ')' : dark ? 'tmavý' : 'světlý') + ' – klepnutím přepnete, dlouhým stiskem / pravým tlačítkem zpět na automatický'; }
+  if (native) native.postMessage({ cmd: 'theme', pref: themePref, dark });
+  if (rebuild && changed) { buildToolbar(); buildPalette(true); buildRealPalette(true); markTools(); render(); }
+}
+function setTheme(p) {
+  themePref = p; try { localStorage.setItem('es.theme', p); } catch (e) {}
+  applyTheme(true); hint('Motiv: ' + (p === 'auto' ? 'automaticky podle systému' : p === 'dark' ? 'tmavý' : 'světlý') + '.');
+}
+if (themeMQ) { const f = () => { if (themePref === 'auto') applyTheme(true); }; if (themeMQ.addEventListener) themeMQ.addEventListener('change', f); else if (themeMQ.addListener) themeMQ.addListener(f); }
+{ const b = $('#themebtn'); if (b) { b.addEventListener('contextmenu', e => { e.preventDefault(); setTheme('auto'); }); let lt = null; b.addEventListener('touchstart', () => { lt = setTimeout(() => { lt = 'done'; setTheme('auto'); }, 600); }, { passive: true }); b.addEventListener('touchend', e => { if (lt === 'done') e.preventDefault(); else clearTimeout(lt); lt = null; }); } }
+applyTheme(false);
 buildToolbar(); buildPcbBar(); buildPalette(); buildRealPalette(); setTool({ kind: 'select' }); title();
 { const ns = $('#wnorm'); if (ns) { ns.innerHTML = Object.entries(R.NORMS).map(([k, v]) => '<option value="' + k + '"' + (k === wnorm ? ' selected' : '') + '>' + esc(v.name) + '</option>').join(''); ns.onchange = () => { wnorm = ns.value; try { localStorage.setItem('es.wnorm', wnorm); } catch (e) {} rbad = null; render(); hint('Norma barev vodičů: ' + R.NORMS[wnorm].name + '. Nové vodiče s barvou „A“ se obarví podle ní; stávající přebarvíte tlačítkem.'); ns.blur(); }; } }
 new ResizeObserver(render).observe(stage);
