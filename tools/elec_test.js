@@ -145,4 +145,15 @@ for (const U of [24, 5]) {
   { const { doc, its } = mkRf(false), st = run(doc, 0.1), c = st.byUid.get(its[1].uid); E.press(st, c, true); for (let i = 0; i < 5; i++) ES.simStep(st, 0.04);
     ok(res(st, its[2]).V < 0.1 && /CS/.test((st.elec.live || []).join(' ') + (st.msg || '')), 'SRX882S s nezapojeným CS spí a hlásí to'); }
 }
+// ovladač 433 MHz: program bez knihoven dekóduje rámce EV1527 z přijímače, učení do EEPROM
+if (typeof readFile === 'function') { let src = null; try { src = readFile('tools/rf433_test.ino'); } catch (e) {}
+  if (src) { const doc = { items: [], trailer: ES.DEFAULT_TRAILER }, add = (code, x, y) => { const it = ES.newItem(code, x, y); doc.items.push(it); return it; };
+    const w = (a, b, c, d) => { const it = ES.newItem(4000, a, b); it.n[10] = c; it.n[11] = d; doc.items.push(it); };
+    const U1 = add(20301, 0, 0); U1.t[0] = 'U1'; E.setSketch(U1, src); const U2 = add(20284, 60, -40); U2.t[0] = 'U2';
+    w(30, 18, 60, -22); w(72, -22, 60, -22); w(6, 0, 66, -22); w(15, 0, 78, -22);
+    const st = ES.simStart(doc, false); st.byUid = new Map(st.comps.map(c => [c.it.uid, c])); const go = s => { for (let t = 0; t < s; t += 0.04) ES.simStep(st, 0.04); };
+    const bd = st.elec.boards[0], c = st.byUid.get(U2.uid), press = b => { E.press(st, c, true, false, b); go(0.04); E.press(st, c, false, false, b); go(0.8); };
+    go(0.2); [0, 1, 2, 3].forEach(press); press(1); press(3);
+    ok(!bd.err && [9, 10, 11, 12].map(p => bd.out['D' + p] || 0).join('') === '0101', 'RF 433: naučeno A–D, B a D sepnuly K2 a K4 (' + (bd.err || bd.serial.slice(-1)[0]) + ')');
+    const st2 = ES.simStart(doc, false); for (let t = 0; t < 0.2; t += 0.04) ES.simStep(st2, 0.04); ok(/Pripraveno/.test(st2.elec.boards[0].serial.join()), 'EEPROM vydrží restart simulace'); } }
 print(fails ? fails + ' CHYB' : 'VŠE OK');

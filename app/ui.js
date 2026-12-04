@@ -813,7 +813,7 @@ window.addEventListener('keyup', e => { if (e.key === ' ') spaceDown = false; })
 
 // ------------------------------------------------------------ simulace
 // levá / pravá kolébka dvojitého spínače podle místa kliknutí
-function partOf(it, x, y) { const [lx, ly] = ES.rot(x - it.n[8], y - it.n[9], (4 - (it.n[17] & 3)) & 3); if (ES.getDef(it.type).kind === 'el') return ly < 6 ? 0 : 1; return lx < 3 ? 0 : 1; }
+function partOf(it, x, y) { const [lx, ly] = ES.rot(x - it.n[8], y - it.n[9], (4 - (it.n[17] & 3)) & 3); if (ES.getDef(it.type).sub === 'rf') return Math.max(0, Math.min(3, Math.floor((lx - 0.4) / 4.5))); if (ES.getDef(it.type).kind === 'el') return ly < 6 ? 0 : 1; return lx < 3 ? 0 : 1; }
 // měření: napětí na prvku / potenciál vodiče pod kurzorem
 function probe(hv) {
   if (mode === 'real' && hv === undefined) return rProbe();

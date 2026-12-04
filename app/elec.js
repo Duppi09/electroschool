@@ -217,13 +217,14 @@ const rfDraw = (c, it, d, S, T) => { const r = S.r, on = r && r.on, data = r && 
   for (const x of [0, 6, 12, 18]) line(c, x, 16, x, 18);
   line(c, 18, 2, 18, 0); line(c, 18, 0, 18, -2); c.beginPath(); c.moveTo(15.5, -5); c.lineTo(18, -2); c.lineTo(20.5, -5); c.moveTo(18, -2); c.lineTo(18, -5.5); c.stroke();
   if (S.sim && r && r.sig) { c.save(); c.strokeStyle = '#1c9c3c'; for (const k of [2.2, 3.6]) { c.beginPath(); c.arc(18, -5, k, -2.4, -0.7); c.stroke(); } c.restore(); }
-  txt(c, 'RX 433 MHz', 7.5, 5.2, 2.1); txt(c, 'SRX882S · ASK', 7.5, 8.2, 1.5, '#555');
-  c.fillStyle = data ? '#3cff6a' : '#245c32'; c.fillRect(-1.6, 9.6, 1.8, 1.3);
+  txt(c, 'RX 433 MHz', 7.5, 4.4, 2.1); txt(c, 'SRX882S · ASK  ovladač ' + String(it.t[6] || '5A3C1').toUpperCase(), 7.5, 6.9, 1.3, '#555');
+  ['A', 'B', 'C', 'D'].forEach((k, i) => { const x = 1.2 + i * 4.5, act = S.sim && r && r.sig && r.btn === i; c.fillStyle = act ? '#1c9c3c' : '#eef1f4'; c.fillRect(x, 8.6, 3.6, 3); c.strokeRect(x, 8.6, 3.6, 3); txt(c, k, x + 1.8, 10.15, 1.7, act ? '#fff' : '#333'); });
+  c.fillStyle = data ? '#3cff6a' : '#245c32'; c.fillRect(-1.9, 9.4, 1.8, 1.3);
   [['VCC', '#d92b2b'], ['GND', '#555'], ['CS', '#555'], ['DATA', '#0b4aa8']].forEach(([n, col], i) => txt(c, n, i * 6, 14.4, 1.5, col));
   txt(c, 'ANT', 19.6, 0.4, 1.4, '#555', 'left');
   T.push([-4, 6, name(it), 2.4, 'right']);
   if (r) T.push([-4, 9, !r.pwr ? 'bez napájení' : !r.cs ? 'spánek (CS = 0)' : r.sig ? 'příjem signálu' : 'čeká na signál', 1.9, 'right', r.sig && r.on ? '#1c9c3c' : '#777']); };
-el(20284, C.mod, { name: 'Rádiový přijímač 433 MHz ASK (SRX882S)', pre: 'U', sub: 'rf', click: 'momentary', terms: [[0, 18], [6, 18], [12, 18], [18, 18], [18, -2]], bbox: [-6, -7, 23, 19], draw: rfDraw });
+el(20284, C.mod, { name: 'Rádiový přijímač 433 MHz ASK (SRX882S)', pre: 'U', sub: 'rf', click: 'momentary', terms: [[0, 18], [6, 18], [12, 18], [18, 18], [18, -2]], bbox: [-6, -7, 23, 19], params: [[6, 'Adresa ovladače (hex, 20 bitů)', '5A3C1']], draw: rfDraw });
 
 // --- logická hradla (napájená implicitně 5 V)
 const GATES = [[20260, 'NOT (invertor)', 'not', '1', 1, true], [20261, 'AND (součin)', 'and', '&', 2, false], [20262, 'OR (součet)', 'or', '≥1', 2, false],
@@ -301,6 +302,7 @@ const SK = {
   chase: ['Běžící světlo (piny 2 až 7)', 'int ledky[] = {2, 3, 4, 5, 6, 7};\n\nvoid setup() {\n  for (int i = 0; i < 6; i++) {\n    pinMode(ledky[i], OUTPUT);\n  }\n}\n\nvoid loop() {\n  for (int i = 0; i < 6; i++) {\n    digitalWrite(ledky[i], HIGH);\n    delay(150);\n    digitalWrite(ledky[i], LOW);\n  }\n}\n'],
   ldr: ['Soumrakový spínač (fotorezistor na A0)', '// dělič: 5V – fotorezistor – A0 – rezistor 10 kΩ – GND\nconst int PRAH = 300;\n\nvoid setup() {\n  Serial.begin(9600);\n  pinMode(13, OUTPUT);\n}\n\nvoid loop() {\n  int svetlo = analogRead(A0);\n  Serial.println(svetlo);\n  if (svetlo < PRAH) {\n    digitalWrite(13, HIGH);   // tma -> rozsvítit\n  } else {\n    digitalWrite(13, LOW);\n  }\n  delay(300);\n}\n'],
   counter: ['Počítadlo stisků (tlačítko na pinu 2)', 'int pocet = 0;\nbool predtim = HIGH;\n\nvoid setup() {\n  pinMode(2, INPUT_PULLUP);\n  Serial.begin(9600);\n}\n\nvoid loop() {\n  bool ted = digitalRead(2);\n  if (predtim == HIGH && ted == LOW) {\n    pocet++;\n    Serial.print("Stisknuto: ");\n    Serial.println(pocet);\n  }\n  predtim = ted;\n  delay(10);\n}\n'],
+  rf433: ['Dálkový ovladač 433 MHz – 4 relé (bez knihovny)', "// 4kanálový dálkový ovladač 433 MHz – bez knihoven\n// Přijímač SRX882S: DATA -> D4, CS -> 5V, VCC -> 5V, GND -> GND\n// Relé K1–K4 (přes Q1–Q4) na pinech D9, D10, D11, D12\n// Pro ovladače s čipem EV1527 / HS1527 / PT2262\n#include <EEPROM.h>   // součást Arduino IDE, nic se neinstaluje\n\nconst byte RX_PIN = 4;\nconst byte RELE[4] = {9, 10, 11, 12};\nconst byte LED = 13;\n\nunsigned long kody[4];   // naučené kódy tlačítek\nbool stav[4];            // relé zapnuto / vypnuto\nbyte uceni = 0;          // 0 = provoz, 1–4 = čekám na tlačítko pro K1–K4\n\n// ---------- dekodér signálu\nbyte posledniUroven = LOW;\nunsigned long posledniHrana = 0, delkaPulzu = 0;\nunsigned long T = 0;     // základní délka pulzu (µs), 0 = čekám na synchronizaci\nbyte bitu = 0;\nunsigned long kod = 0;\n\nbool blizko(unsigned long a, unsigned long b) {   // shoda ±40 %\n  return a * 10 > b * 6 && a * 10 < b * 14;\n}\n\n// hlídá pin DATA; po přijetí celého kódu (24 bitů) ho vrátí, jinak vrací 0\nunsigned long ctiKod() {\n  byte u = digitalRead(RX_PIN);\n  if (u == posledniUroven) return 0;\n  unsigned long ted = micros(), d = ted - posledniHrana;\n  posledniHrana = ted;\n  posledniUroven = u;\n\n  if (u == LOW) { delkaPulzu = d; return 0; }    // skončil puls HIGH\n\n  // skončila mezera LOW délky d, před ní byl puls délky h\n  unsigned long h = delkaPulzu;\n  if (d > 4000 && d < 20000 && blizko(d, h * 31)) {   // synchronizace 1T + 31T\n    T = d / 31; bitu = 0; kod = 0;\n    return 0;\n  }\n  if (T == 0) return 0;\n  if (blizko(h, T) && blizko(d, 3 * T)) kod = kod << 1;             // bit 0\n  else if (blizko(h, 3 * T) && blizko(d, T)) kod = (kod << 1) | 1;  // bit 1\n  else { T = 0; return 0; }                                          // šum\n  bitu++;\n  if (bitu < 24) return 0;\n  T = 0;\n  return kod;\n}\n\n// ---------- obsluha\nunsigned long minulyKod = 0, casMinuleho = 0;   // kontrola opakování\nunsigned long drzenyKod = 0, casDrzeni = 0;     // tlačítko se drží\n\nvoid zacniUceni() {\n  uceni = 1;\n  Serial.println(\"UCENI: stiskni na ovladaci tlacitko pro K1\");\n}\n\nvoid setup() {\n  Serial.begin(9600);\n  pinMode(RX_PIN, INPUT);\n  pinMode(LED, OUTPUT);\n  for (byte i = 0; i < 4; i++) {\n    pinMode(RELE[i], OUTPUT);\n    digitalWrite(RELE[i], LOW);\n  }\n  EEPROM.get(0, kody);\n  if (kody[0] == 0xFFFFFFFF) zacniUceni();          // první spuštění – nic nenaučeno\n  else Serial.println(\"Pripraveno. Nove uceni: posli 'u'.\");\n}\n\nvoid prijato(unsigned long k) {\n  Serial.print(\"Kod: 0x\");\n  Serial.println(k, HEX);\n  if (uceni > 0) {\n    for (byte i = 0; i + 1 < uceni; i++) {\n      if (kody[i] == k) return;                      // tlačítko už je použité\n    }\n    kody[uceni - 1] = k;\n    digitalWrite(RELE[uceni - 1], HIGH);             // cvaknutí = potvrzení\n    delay(300);\n    digitalWrite(RELE[uceni - 1], LOW);\n    uceni++;\n    if (uceni > 4) {\n      uceni = 0;\n      EEPROM.put(0, kody);\n      digitalWrite(LED, LOW);\n      Serial.println(\"Nauceno a ulozeno.\");\n    } else {\n      Serial.print(\"Stiskni tlacitko pro K\");\n      Serial.println(uceni);\n    }\n    return;\n  }\n  for (byte i = 0; i < 4; i++) {\n    if (kody[i] == k) {\n      stav[i] = !stav[i];                            // každý stisk přepne relé\n      digitalWrite(RELE[i], stav[i] ? HIGH : LOW);\n      Serial.print(\"K\");\n      Serial.print(i + 1);\n      Serial.println(stav[i] ? \" ZAP\" : \" VYP\");\n    }\n  }\n}\n\nvoid loop() {\n  unsigned long k = ctiKod();\n  unsigned long ms = millis();\n  if (k != 0) {\n    if (k == minulyKod && ms - casMinuleho < 200) {  // stejný kód 2× po sobě = platný\n      if (k != drzenyKod) {\n        drzenyKod = k;\n        prijato(k);\n      }\n      casDrzeni = ms;\n    }\n    minulyKod = k;\n    casMinuleho = ms;\n  }\n  if (drzenyKod != 0 && ms - casDrzeni > 300) drzenyKod = 0;  // tlačítko puštěno\n  if (uceni > 0) digitalWrite(LED, (ms / 150) & 1);           // při učení bliká LED „L“\n  if (Serial.available() > 0) {\n    char c = Serial.read();\n    if (c == 'u' || c == 'U') zacniUceni();\n  }\n}\n"],
 };
 E.SKETCHES = SK;
 E.sketchOf = it => { try { return it.extra ? decodeURIComponent(it.extra) : SK.blink[1]; } catch (e) { return SK.blink[1]; } };
@@ -313,6 +315,7 @@ function compile(src) {
   let s = src.replace(/\r/g, '');
   s = s.replace(/^\s*#\s*include.*$/gm, '').replace(/^\s*#\s*define\s+(\w+)\s+(.+)$/gm, 'const $1 = $2;');
   const fn = [];
+  s = s.replace(/\bEEPROM\.get\s*\(([^,()]+),\s*([\w.\[\]]+)\s*\)/g, '($2 = EEPROM.get($1, $2))');
   s = s.replace(new RegExp('\\b' + TYPE + '\\s*\\*?\\s+(\\w+)\\s*\\(([^)]*)\\)\\s*\\{', 'g'), (m, n, ps) => { fn.push(n); return 'function* ' + n + '(' + ps.split(',').map(p => (p.trim().split(/[\s*&]+/).filter(Boolean).pop() || '').replace(/\[\]$/, '')).filter(x => x && x !== 'void').join(', ') + ') {'; });
   s = s.replace(new RegExp('\\b' + TYPE + '\\s+\\w+\\s*\\([^)]*\\)\\s*;', 'g'), '');
   s = s.replace(new RegExp('\\b' + TYPE + '\\s+(\\w+)\\s*\\[\\s*\\w*\\s*\\]\\s*=\\s*\\{([^}]*)\\}', 'g'), 'let $1 = [$2]');
@@ -339,9 +342,10 @@ function compile(src) {
 }
 E.compile = compile;
 const API = ['pinMode', 'digitalWrite', 'digitalRead', 'analogRead', 'analogWrite', 'tone', 'noTone', 'millis', 'micros', 'delay', 'delayMicroseconds', 'map', 'constrain', 'random', 'randomSeed',
-  'abs', 'min', 'max', 'pow', 'sqrt', 'sq', 'sin', 'cos', 'tan', 'round', 'floor', 'ceil', 'int', 'float', 'long', 'byte', 'word', 'F', 'Serial', 'bitRead', 'bitWrite', 'bitSet', 'bitClear',
+  'abs', 'min', 'max', 'pow', 'sqrt', 'sq', 'sin', 'cos', 'tan', 'round', 'floor', 'ceil', 'int', 'float', 'long', 'byte', 'word', 'F', 'Serial', 'EEPROM', 'bitRead', 'bitWrite', 'bitSet', 'bitClear',
   'HIGH', 'LOW', 'INPUT', 'OUTPUT', 'INPUT_PULLUP', 'LED_BUILTIN', 'PI', 'HALF_PI', 'TWO_PI', 'DEG_TO_RAD', 'RAD_TO_DEG', 'DEC', 'HEX', 'BIN', 'true', 'false', '__tick',
   ...Array.from({ length: 16 }, (_, i) => 'A' + i)].filter(n => n !== 'true' && n !== 'false');
+const EEMEM = {}; E.EEPROM = EEMEM;
 function makeBoard(c) {
   const B = BOARDS[c.d.board], bd = { c, B, mode: {}, out: {}, duty: {}, t: 0, serial: [], line: '', err: '', gen: null, it: 0 };
   let ticks = 0; const rd = n => { if (bd.dirty && bd.resolve) { bd.dirty = false; bd.resolve(); } return bd.read ? bd.read(n) : 0; };
@@ -366,6 +370,11 @@ function makeBoard(c) {
     Serial: ser, HIGH: 1, LOW: 0, INPUT: 0, OUTPUT: 1, INPUT_PULLUP: 2, LED_BUILTIN: 13, PI: Math.PI, HALF_PI: Math.PI / 2, TWO_PI: Math.PI * 2, DEG_TO_RAD: Math.PI / 180, RAD_TO_DEG: 180 / Math.PI, DEC: 10, HEX: 16, BIN: 2,
     __tick: () => (++ticks % 400) === 0,
   };
+  // EEPROM: obsah vydrží mezi spuštěními simulace (jako skutečná paměť po vypnutí)
+  const mem = EEMEM[c.it.uid] || (EEMEM[c.it.uid] = { b: {}, o: {} }), cl = v => Array.isArray(v) ? v.map(cl) : v;
+  const erased = v => Array.isArray(v) ? v.map(erased) : typeof v === 'number' ? 4294967295 : v;
+  api.EEPROM = { read: a => { a = +a; return mem.b[a] !== undefined ? mem.b[a] : 255; }, write(a, v) { mem.b[+a] = (+v) & 255; delete mem.o[+a]; }, update(a, v) { mem.b[+a] = (+v) & 255; delete mem.o[+a]; },
+    get: (a, v) => mem.o[+a] !== undefined ? cl(mem.o[+a]) : erased(v), put(a, v) { mem.o[+a] = cl(v); return v; }, length: () => B.nA > 8 ? 4096 : 1024, begin() {}, commit() {} };
   for (let i = 0; i < 16; i++) api['A' + i] = B.A0 + i;
   try {
     const js = compile(E.sketchOf(c.it));
@@ -403,7 +412,7 @@ const LUX = [['tma (0 lx)', 0], ['šero (10 lx)', 10], ['místnost (100 lx)', 10
 
 E.start = function (st) {
   const comps = st.comps.filter(c => c.d.kind === 'el'); if (!comps.length) return null;
-  const S = { comps, res: {}, sw: {}, pos: {}, lvl: {}, burnt: {}, capV: {}, indI: {}, relay: {}, gate: {}, jv: {}, V: new Map(), boards: [], events: [], live: [], vmax: 5, heat: {}, reg: {}, motor: {} };
+  const S = { comps, res: {}, sw: {}, pos: {}, lvl: {}, burnt: {}, capV: {}, indI: {}, relay: {}, gate: {}, jv: {}, V: new Map(), boards: [], events: [], live: [], vmax: 5, heat: {}, reg: {}, motor: {}, btn: {}, rfT0: {}, rfOff: {}, rfLatch: {} };
   for (const c of comps) {
     const u = c.it.uid, sub = c.d.sub;
     if (sub === 'pot') S.pos[u] = 1 - Math.min(1, Math.max(0, si(c.it.t[7], 50) / 100));
@@ -414,7 +423,12 @@ E.start = function (st) {
 };
 E.press = function (st, c, down, latch, part) {
   const S = st.elec; if (!S) return false; const u = c.it.uid, sub = c.d.sub;
-  if (sub === 'push' || sub === 'pushnc' || sub === 'rf') { if (latch) { if (down) S.sw[u] = !S.sw[u]; } else S.sw[u] = down; return true; }
+  if (sub === 'rf') { // ovladač vysílá při každém stisku aspoň 0,4 s (několik rámců), i když je klik krátký
+    if (down) { if (latch && S.sw[u]) { S.sw[u] = false; return true; } S.btn[u] = part | 0; S.rfT0[u] = st.t * 1000; S.sw[u] = true; S.rfLatch[u] = !!latch; delete S.rfOff[u]; }
+    else if (!S.rfLatch[u]) S.rfOff[u] = Math.max(st.t * 1000, (S.rfT0[u] || 0) + 400);
+    return true;
+  }
+  if (sub === 'push' || sub === 'pushnc') { if (latch) { if (down) S.sw[u] = !S.sw[u]; } else S.sw[u] = down; return true; }
   if (!down) return ['toggle', 'spdt', 'reed', 'pot', 'ldr', 'ntc', 'fuse', 'phtr', 'prox'].includes(sub);
   if (sub === 'toggle' || sub === 'spdt' || sub === 'reed') { S.sw[u] = !S.sw[u]; return true; }
   if (sub === 'pot') { S.pos[u] = Math.min(1, Math.max(0, Math.round(((S.pos[u] || 0) + (part === 0 ? -0.1 : 0.1)) * 10) / 10)); return true; }
@@ -653,12 +667,24 @@ function gauss(A, b, n) {
   return x;
 }
 
+// ovladač EV1527: 20 bitů adresa + 4 bity tlačítko (A = 8, B = 4, C = 2, D = 1); rámec = synchronizace 1T + 31T, pak 24 bitů (0 = 1T/3T, 1 = 3T/1T)
+const RF_T = 0.35;
+function rfCode(it, btn) { const a = parseInt(String(it.t[6] || '5A3C1').replace(/^0x/i, ''), 16) & 0xFFFFF; return (a << 4) | [8, 4, 2, 1][btn & 3]; }
+function rfLevel(w, tms) { const x = ((tms - w.t0) % (128 * RF_T) + 128 * RF_T) % (128 * RF_T) / RF_T; if (x < 1) return 1; if (x < 32) return 0; const k = Math.floor((x - 32) / 4), r = x - 32 - 4 * k; return r < (((w.code >> (23 - k)) & 1) ? 3 : 1) ? 1 : 0; }
+E.rfCode = rfCode;
 E.step = function (st, dt) {
   const S = st.elec; if (!S) return;
+  for (const u in S.rfOff) if (st.t * 1000 >= S.rfOff[u]) { S.sw[u] = false; delete S.rfOff[u]; }
+  // vysílané rámce ovladače 433 MHz (EV1527) na pinech DATA přijímačů – průběh v µs pro digitalRead
+  S.rfNets = new Map();
+  for (const c of S.comps) if (c.d.sub === 'rf' && S.relay[c.it.uid] === 2) { const u = c.it.uid, vs = (S.V.get(c.tn[0]) || 0) - (S.V.get(c.tn[1]) || 0);
+    S.rfNets.set(c.tn[3], { code: rfCode(c.it, S.btn[u] || 0), t0: S.rfT0[u] || 0, vs }); }
   // programy desek běží do aktuálního času simulace
   for (const bd of S.boards) {
     const B = bd.B; bd.read = n => { const i = B.idx[n]; if (i === undefined) return 0; return (S.V.get(bd.c.tn[i]) || 0) - (S.V.get(bd.c.tn[B.idx.GND]) || 0) + (bd.c.tn[i] === S.ref ? 0 : 0); };
     bd.resolve = () => solveAll(st, S, dt);
+    if (S.rfNets && S.rfNets.size) { const base = bd.read; bd.read = n => { const i = B.idx[n], w = i !== undefined && S.rfNets.get(bd.c.tn[i]); return w ? rfLevel(w, bd.t) * w.vs : base(n); }; }
+
     runBoard(bd, st.t * 1000);
   }
   solveAll(st, S, dt);
@@ -716,7 +742,7 @@ E.step = function (st, dt) {
       case 'prox': { r.on = !!S.relay[u]; r.target = !!S.sw[u]; r.vs = Vn(c.tn[0]) - Vn(c.tn[1]); r.I = r.on ? (d.npn ? Vn(c.tn[2]) - Vn(c.tn[1]) : Vn(c.tn[0]) - Vn(c.tn[2])) : 0;
         if (r.on && Math.abs(r.I) > 0.2) live.push('Čidlo ' + nm + ': výstup přetížen (' + fmt(Math.abs(r.I), 'A') + ', max. 200 mA)');
         if (r.target && r.vs < 10) live.push('Čidlo ' + nm + ' nemá napájení 10–30 V DC (' + fmt(r.vs, 'V') + ')'); break; }
-      case 'rf': { const st = S.relay[u] || 0, vs = Vn(c.tn[0]) - Vn(c.tn[1]); r.vs = vs; r.pwr = vs >= 2.4; r.cs = (Vn(c.tn[2]) - Vn(c.tn[1])) > 0.6 * vs; r.on = st > 0; r.sig = !!S.sw[u]; r.data = st === 2; r.I = st ? 0.0028 * vs / 5 : 0;
+      case 'rf': { const st = S.relay[u] || 0, vs = Vn(c.tn[0]) - Vn(c.tn[1]); r.vs = vs; r.pwr = vs >= 2.4; r.cs = (Vn(c.tn[2]) - Vn(c.tn[1])) > 0.6 * vs; r.on = st > 0; r.sig = !!S.sw[u]; r.btn = S.btn[u] || 0; r.code = rfCode(c.it, r.btn); r.data = st === 2; r.I = st ? 0.0028 * vs / 5 : 0;
         if (vs > 5.5) live.push('Přijímač ' + nm + ': napájení ' + fmt(vs, 'V') + ' je nad 5,5 V – modul se zničí');
         else if (r.sig && vs > 0.3 && vs < 2.4) live.push('Přijímač ' + nm + ': napájení ' + fmt(vs, 'V') + ' je pod 2,4 V');
         else if (r.sig && r.pwr && !r.cs) live.push('Přijímač ' + nm + ' spí – pin CS připoj na VCC (log. 1)'); break; }
@@ -775,7 +801,7 @@ E.probe = function (sim, it) {
     case 'phtr': return nm + r.lvlName + ', I_C = ' + fmt(Math.abs(r.Ic || 0), 'A') + ' (klik = změna osvětlení)';
     case 'conv': return nm + (d.boost ? 'step-up' : 'step-down') + ': vstup ' + fmt(r.vin || 0, 'V') + ' / ' + fmt(r.ii || 0, 'A') + ' → výstup ' + fmt(r.V || 0, 'V') + ' / ' + fmt(r.io || 0, 'A') + (r.on ? '' : d.boost ? ' (vstup pod 2 V – neběží)' : ' (vstup pod 4,5 V – neběží)');
     case 'prox': return nm + (r.target ? 'kov v dosahu' : 'bez kovu') + ', ' + (r.on ? 'výstup sepnut' : 'výstup rozepnut') + ', napájení ' + fmt(r.vs || 0, 'V') + ' (klik = přiblížit / oddálit kov)';
-    case 'rf': return nm + (!r.pwr ? 'bez napájení (2,4–5,5 V)' : !r.cs ? 'spánek – CS není na log. 1' : r.sig ? 'přijímá signál, DATA = 1' : 'čeká na signál, DATA = 0') + ', napájení ' + fmt(r.vs || 0, 'V') + ' (klik = vyslat signál z ovladače, Shift = držet)';
+    case 'rf': return nm + (!r.pwr ? 'bez napájení (2,4–5,5 V)' : !r.cs ? 'spánek – CS není na log. 1' : r.sig ? 'přijímá tlačítko ' + 'ABCD'[r.btn] + ' (kód 0x' + r.code.toString(16).toUpperCase() + ')' : 'čeká na signál, DATA = 0') + ', napájení ' + fmt(r.vs || 0, 'V') + ' (klik na A–D = tlačítko ovladače, Shift = držet)';
     case 'relay': return nm + 'cívka ' + U + (r.on ? ' – přitaženo (COM–NO)' : ' – odpadlo (COM–NC)');
     case 'lamp': return nm + U + ', ' + I + ', ' + fmt(r.P || 0, 'W');
     case 'motor': return nm + U + ', ' + I + ', ' + Math.round(r.rpm || 0) + ' ot/min';

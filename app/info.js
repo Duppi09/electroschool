@@ -198,7 +198,7 @@ function get(type) {
   const extra = [];
   if (d.code === 20139) extra.push('Relé HDO (svorky „relé“) sepne, když distributor vyšle signál nízkého tarifu; klepnutím na elektroměr v simulaci tarif přepnete.');
   if (d.code === 20281) extra.push('Výstup zvyšuje napětí nad vstupní – nastavte požadované výstupní napětí ve vlastnostech.');
-  if (d.code === 20284) extra.push('Piny: ANT (anténa – drát 17,3 cm = λ/4), GND, VCC 2,4–5,5 V, CS (1 = příjem, 0 = spánek), DATA (výstup), GND, ANT. Citlivost −107 dBm, rychlost do 9,6 kbit/s. Párový vysílač: STX882S. Bez signálu dává DATA šum, proto se data kódují (EV1527, knihovna RCSwitch / RadioHead). V simulaci klik na modul = vyslání signálu.');
+  if (d.code === 20284) extra.push('Piny: ANT (anténa – drát 17,3 cm = λ/4), GND, VCC 2,4–5,5 V, CS (1 = příjem, 0 = spánek), DATA (výstup), GND, ANT. Citlivost −107 dBm, rychlost do 9,6 kbit/s. Párový vysílač: STX882S. Bez signálu dává DATA šum, proto se data kódují (EV1527, knihovna RCSwitch / RadioHead). V simulaci jsou na modulu tlačítka A–D ovladače (EV1527, adresa ve vlastnostech): klik vyšle skutečné rámce, takže je Arduino může dekódovat přes digitalRead a micros() i bez knihovny.');
   if (d.code === 20280) extra.push('Výstup je vždy nižší než vstup (minimálně o 1,5 V).');
   return { name: d.name, what: e[0], why: e[1], ex: e[2], more: extra, norm: d.norm || '' };
 }
