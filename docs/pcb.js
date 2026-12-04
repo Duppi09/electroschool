@@ -51,6 +51,7 @@ function base(it) {
     case 'motor': return Object.assign(TERM(2, ['+', '−']), { pkg: 'svorkovnice k motorku' });
     case 'bat': case 'dc': case 'sq': return Object.assign(TERM(2, ['+', '−']), { pkg: 'svorkovnice napájení' });
     case 'prox': return Object.assign(TERM(3, ['BN', 'BU', 'BK']), { pkg: 'svorkovnice čidla' });
+    case 'xterm': { const n = (d.terms || []).length; return Object.assign(TERM(n, n > 1 ? ['1', '2'] : ['1']), { pkg: 'svorkovnice ' + n + 'pólová do DPS (5,08 mm)' }); }
     case 'rf': return { lay: 'line', n: 7, p: 2.54, d: 1.0, map: [4, 1, 0, 2, 3, 1, null], out: 'header', lab: ['ANT', 'GND', 'VCC', 'CS', 'DATA', 'GND', 'ANT'], pkg: 'modul SRX882S (7 pinů)' };
     case 'am': return { lay: 'line', n: 2, p: 2.54, d: 1.0, map: [0, 1], out: 'header', pkg: 'kolíky + propojka (měření proudu)' };
     case 'conv': return { lay: 'module', n: 4, p: d.boost ? 30.48 : 38.1, rs: d.boost ? 12.7 : 15.24, d: 1.2, lab: ['IN+', 'IN−', 'OUT+', 'OUT−'], pkg: d.boost ? 'modul MT3608' : 'modul LM2596' };

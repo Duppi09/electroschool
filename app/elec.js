@@ -6,8 +6,8 @@
 const ES = root.ES;
 const INK = '#1d1d1f';
 const E = {};
-const C = { mod: 'Moduly a čidla', src: 'Zdroje a měření', pas: 'Pasivní součástky', semi: 'Polovodiče', sw: 'Spínače a relé', out: 'Výstupy', logic: 'Logická hradla (5 V)', ard: 'Arduino' };
-const NORM = { [C.mod]: 'měniče DC/DC (LM2596, MT3608), čidla 10–30 V DC dle ČSN EN 60947-5-2, rádiový přijímač 433 MHz', [C.src]: 'značky ČSN EN 60617', [C.pas]: 'ČSN EN 60617-4', [C.semi]: 'ČSN EN 60617-5', [C.sw]: 'ČSN EN 60617-7', [C.out]: 'ČSN EN 60617-8', [C.logic]: 'ČSN EN 60617-12 (obdélníkové značky)', [C.ard]: 'Uno, Nano, Mega 2560 – program dvojklikem' };
+const C = { con: 'Svorky a konektory', mod: 'Moduly a čidla', src: 'Zdroje a měření', pas: 'Pasivní součástky', semi: 'Polovodiče', sw: 'Spínače a relé', out: 'Výstupy', logic: 'Logická hradla (5 V)', ard: 'Arduino' };
+const NORM = { [C.con]: 'svorka ČSN EN 60617-3, na DPS svorkovnice do plošného spoje (rozteč 5,08 mm, upravitelná)', [C.mod]: 'měniče DC/DC (LM2596, MT3608), čidla 10–30 V DC dle ČSN EN 60947-5-2, rádiový přijímač 433 MHz', [C.src]: 'značky ČSN EN 60617', [C.pas]: 'ČSN EN 60617-4', [C.semi]: 'ČSN EN 60617-5', [C.sw]: 'ČSN EN 60617-7', [C.out]: 'ČSN EN 60617-8', [C.logic]: 'ČSN EN 60617-12 (obdélníkové značky)', [C.ard]: 'Uno, Nano, Mega 2560 – program dvojklikem' };
 
 // ------------------------------------------------------------ hodnoty s předponami SI
 const MULT = { p: 1e-12, n: 1e-9, u: 1e-6, 'µ': 1e-6, m: 1e-3, '': 1, k: 1e3, K: 1e3, M: 1e6, G: 1e9 };
@@ -78,6 +78,15 @@ el(20204, C.src, { name: 'Voltmetr', pre: 'PV', sub: 'vm',
 el(20205, C.src, { name: 'Ampérmetr', pre: 'PA', sub: 'am',
   draw(c, it, d, S, T) { line(c, 0, 0, 0, 3); line(c, 0, 9, 0, 12); circ(c, 0, 6, 3, '#fff'); txt(c, 'A', 0, 6.1, 3.2); txt(c, '+', 2.3, 2, 2);
     T.push([-3.6, 5, name(it), 2.4, 'right']); if (S.r) T.push([3.6, 6, fmt(S.r.I, 'A', 2), 2.6, 'left', '#0b4aa8']); } });
+
+// --- svorky pro připojení dalších zařízení (na DPS svorkovnice do plošného spoje)
+const termDraw = (c, it, d, S, T) => { const n = d.terms.length, w = (n - 1) * 6;
+  c.fillStyle = '#fff'; if (n > 1) { c.fillRect(-2.6, 2.4, w + 5.2, 5.2); c.strokeRect(-2.6, 2.4, w + 5.2, 5.2); }
+  for (let i = 0; i < n; i++) { const x = i * 6; line(c, x, 0, x, 3.4); circ(c, x, 5, 1.6, '#fff'); line(c, x - 1.1, 6.1, x + 1.1, 3.9); txt(c, String(i + 1), x, 9.2, 1.7, '#555'); }
+  T.push([-3.4, 5, name(it), 2.4, 'right']);
+  if (S.r && S.r.vs !== undefined && n > 1) T.push([w + 3.4, 5, fmt(S.r.vs, 'V'), 2, 'left', '#0b4aa8']); };
+el(20290, C.con, { name: 'Svorka jednopólová (výstup)', pre: 'X', sub: 'xterm', terms: [[0, 0]], bbox: [-4, -1, 4, 11], draw: termDraw });
+el(20291, C.con, { name: 'Svorka dvoupólová (výstup)', pre: 'X', sub: 'xterm', terms: [[0, 0], [6, 0]], bbox: [-4, -1, 10, 11], draw: termDraw });
 
 // --- pasivní součástky
 el(20210, C.pas, { name: 'Rezistor', pre: 'R', sub: 'res', params: [[6, 'Odpor (Ω)', '1k'], [8, 'Zatížitelnost (W)', '0.25']],
@@ -794,6 +803,7 @@ E.step = function (st, dt) {
         if (vs > 5.5) live.push('Přijímač ' + nm + ': napájení ' + fmt(vs, 'V') + ' je nad 5,5 V – modul se zničí');
         else if (r.sig && vs > 0.3 && vs < 2.4) live.push('Přijímač ' + nm + ': napájení ' + fmt(vs, 'V') + ' je pod 2,4 V');
         else if (r.sig && r.pwr && !r.cs) live.push('Přijímač ' + nm + ' spí – pin CS připoj na VCC (log. 1)'); break; }
+      case 'xterm': if (c.tn.length > 1) r.vs = Vn(c.tn[0]) - Vn(c.tn[1]); break;
       case 'npn': case 'pnp': case 'nmos': {
         const p = d.sub === 'pnp' ? -1 : 1, nC = c.tn[d.sub === 'pnp' ? 2 : 0], nB = c.tn[1], nE = c.tn[d.sub === 'pnp' ? 0 : 2];
         if (d.sub === 'nmos') { r.Vgs = Vn(nB) - Vn(nE); r.Vds = Vn(nC) - Vn(nE); const vov = r.Vgs - si(t[6], 2); r.on = vov > 0; r.I = !r.on ? 0 : r.Vds < vov ? 0.5 * (vov * r.Vds - r.Vds * r.Vds / 2) : 0.25 * vov * vov; }
@@ -858,6 +868,7 @@ E.probe = function (sim, it) {
     case 'conv': return nm + (d.boost ? 'step-up' : 'step-down') + ': vstup ' + fmt(r.vin || 0, 'V') + ' / ' + fmt(r.ii || 0, 'A') + ' → výstup ' + fmt(r.V || 0, 'V') + ' / ' + fmt(r.io || 0, 'A') + (r.on ? '' : d.boost ? ' (vstup pod 2 V – neběží)' : ' (vstup pod 4,5 V – neběží)');
     case 'prox': return nm + (r.target ? 'kov v dosahu' : 'bez kovu') + ', ' + (r.on ? 'výstup sepnut' : 'výstup rozepnut') + ', napájení ' + fmt(r.vs || 0, 'V') + ' (klik = přiblížit / oddálit kov)';
     case 'rf': return nm + (!r.pwr ? 'bez napájení (2,4–5,5 V)' : !r.cs ? 'spánek – CS není na log. 1' : r.sig ? 'přijímá tlačítko ' + 'ABCD'[r.btn] + ' (kód 0x' + r.code.toString(16).toUpperCase() + ')' : 'čeká na signál, DATA = 0') + ', napájení ' + fmt(r.vs || 0, 'V') + ' (klik na A–D = tlačítko ovladače, Shift = držet)';
+    case 'xterm': return nm + (r.vs !== undefined ? 'napětí mezi svorkami 1–2: ' + fmt(r.vs, 'V') : 'svorka pro připojení dalšího zařízení');
     case 'relay': return nm + 'cívka ' + U + (r.burnt ? ' – CÍVKA SHOŘELA' : r.on ? ' – přitaženo (COM–NO)' : ' – odpadlo (COM–NC)');
     case 'lamp': return nm + U + ', ' + I + ', ' + fmt(r.P || 0, 'W');
     case 'motor': return nm + U + ', ' + I + ', ' + Math.round(r.rpm || 0) + ' ot/min';
