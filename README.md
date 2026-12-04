@@ -41,7 +41,9 @@ Přehled zkratek otevřete klávesou **?**, **F1**, **⌘/** nebo tlačítkem �
 
 ### Plošný spoj k vyleptání (záložka DPS)
 Ze schématu z kategorie Elektrotechnika vznikne **jednovrstvá deska plošných spojů**. Spoje jsou jen na spodní straně, součástky jsou nahoře.
-- **Velikost desky:** malá 50 × 50 mm, střední 100 × 80 mm, nebo velká 160 × 100 mm (Eurokarta). Po změně velikosti se součástky rozmístí znovu.
+- **Velikost desky:** malá 50 × 50 mm, střední 100 × 80 mm, velká 160 × 100 mm (Eurokarta), nebo **vlastní rozměr** 15–300 mm (volba „Vlastní rozměr…“).
+  - U vlastního rozměru zůstanou součástky na místě. Jen ty mimo desku se přesunou dovnitř a spoje se dopočítají. Volitelně se dají rozmístit znovu.
+  - U předvolených velikostí se součástky rozmístí znovu.
 - **Rozmístění:** „Rozmístit“ zmenší rozložení schématu na desku, takže součástky leží vedle těch, se kterými jsou spojené. Součástky jde táhnout v rastru 1,27 mm a otáčet klávesou R. Spoje k přesunuté součástce se dopočítají samy.
 - **Rozteč vývodů:** každá součástka má výchozí pouzdro, např. rezistor 10,16 mm, LED 2,54 mm, TO-92, TO-220, DIP-4, DIP-14 nebo svorkovnice 5,08 mm. Rozteč, rozteč řad a vrták nastavíte dvojklikem na součástku na desce. Rozteč jde zadat i ve vlastnostech součástky ve schématu.
 - **Trasování:**

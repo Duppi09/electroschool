@@ -1434,7 +1434,7 @@ function pScene() {
   if (pbcache.ver !== ver) {
 
     P.sync(doc); const n = P.validate(doc);
-    if (doc.pcb._fresh) { delete doc.pcb._fresh; const r = P.autoroute(doc, { budget: 1500 }); setTimeout(() => { pSyncBar(); hint('Deska ' + P.SIZES[doc.pcb.size].name + ' – součástky rozmístěny a spoje natrasovány' + (r.failed ? ' (' + r.failed + ' spojů zbývá – posuňte součástky nebo klepněte na „Propojky“).' : '.') + ' Tažením součástky upravíte, spoje se dopočítají.'); }, 0); }
+    if (doc.pcb._fresh) { delete doc.pcb._fresh; const r = P.autoroute(doc, { budget: 1500 }); setTimeout(() => { pSyncBar(); hint('Deska ' + pSizeName() + ' – součástky rozmístěny a spoje natrasovány' + (r.failed ? ' (' + r.failed + ' spojů zbývá – posuňte součástky nebo klepněte na „Propojky“).' : '.') + ' Tažením součástky upravíte, spoje se dopočítají.'); }, 0); }
     const sc = P.scene(doc); pbcache = { ver, sc, rats: P.ratsnest(sc), bad: P.drc(sc) };
     if (n) hint('Schéma se změnilo – ' + n + ' spojů na desce už neodpovídalo zapojení a bylo odstraněno. Klepněte na „Trasovat“.');
   }
@@ -1597,13 +1597,46 @@ function buildPcbBar() {
   [['select', '↖', 'Výběr a přesun součástek (V)'], ['track', '⌇', 'Ruční spoj mezi dvěma ploškami (T)'], ['jumper', '⌒', 'Drátová propojka (J)']].forEach(([k, i, t]) => {
     const e = document.createElement('button'); e.className = 'tbt'; e.dataset.pt = k; e.textContent = i; e.title = t; e.onclick = () => { pSetTool(k); e.blur(); }; b.append(e);
   });
-  const sz = $('#pcbsize'); sz.innerHTML = Object.entries(P.SIZES).map(([k, v]) => '<option value="' + k + '">' + v.name + '</option>').join('');
-  sz.onchange = () => { pScene(); pushUndo(); const s = P.SIZES[sz.value]; Object.assign(doc.pcb, { size: sz.value, W: s.W, H: s.H }); P.placeAll(doc); doc.pcb.tracks = []; touch(); pFit(); hint('Deska ' + s.name + ' – součástky rozmístěny znovu. Klepněte na „Trasovat“.'); sz.blur(); };
+  const sz = $('#pcbsize'); sz.innerHTML = Object.entries(P.SIZES).map(([k, v]) => '<option value="' + k + '">' + v.name + '</option>').join('') + '<option value="c">Vlastní rozměr…</option>';
+  sz.onchange = () => {
+    pScene(); const v = sz.value; sz.blur();
+    if (v === 'c' || v === 'edit') { pCustomSize(); return; }
+    pushUndo(); const s = P.SIZES[v]; Object.assign(doc.pcb, { size: v, W: s.W, H: s.H }); P.placeAll(doc); doc.pcb.tracks = []; touch(); pFit(); pSyncBar(); hint('Deska ' + s.name + ' – součástky rozmístěny znovu. Klepněte na „Trasovat“.');
+  };
   const tw = $('#pcbw'); tw.innerHTML = P.WIDTHS.map(([w, n]) => '<option value="' + w + '">' + n + '</option>').join('');
   tw.onchange = () => { pScene(); doc.pcb.tw = +tw.value; touch(); hint('Šířka nových spojů ' + String(tw.value).replace('.', ',') + ' mm. Pro přetrasování smažte spoje a klepněte na „Trasovat“.'); tw.blur(); };
   const vw = $('#pcbview'); vw.onchange = () => { pbottom = vw.value === 'bottom'; render(); vw.blur(); };
 }
-function pSyncBar() { if (!doc.pcb) return; $('#pcbsize').value = doc.pcb.size in P.SIZES ? doc.pcb.size : 'm'; $('#pcbw').value = String(doc.pcb.tw || 0.8); }
+function pSizeName() { const p = doc.pcb; return p.size in P.SIZES && P.SIZES[p.size].W === p.W && P.SIZES[p.size].H === p.H ? P.SIZES[p.size].name : String(p.W).replace('.', ',') + ' × ' + String(p.H).replace('.', ',') + ' mm'; }
+function pSyncBar() {
+  if (!doc.pcb) return; const sz = $('#pcbsize'), o = sz.querySelector('option[value="c"]'), p = doc.pcb, preset = p.size in P.SIZES && P.SIZES[p.size].W === p.W && P.SIZES[p.size].H === p.H;
+  o.textContent = preset ? 'Vlastní rozměr…' : 'Vlastní ' + pSizeName();
+  let e = sz.querySelector('option[value="edit"]'); if (!preset && !e) { e = document.createElement('option'); e.value = 'edit'; e.textContent = 'Změnit vlastní rozměr…'; sz.append(e); } else if (preset && e) e.remove();
+  sz.value = preset ? p.size : 'c'; $('#pcbw').value = String(p.tw || 0.8);
+}
+// vlastní rozměr desky: součástky zůstanou na místě, jen ty mimo desku se přesunou dovnitř
+function pCustomSize() {
+  const p = doc.pcb, num = v => String(v).replace('.', ',');
+  ask('<h2>Vlastní rozměr desky</h2><label>Šířka (mm)<input name="w" type="number" step="0.5" min="15" max="300" value="' + p.W + '" autofocus></label><label>Výška (mm)<input name="h" type="number" step="0.5" min="15" max="300" value="' + p.H + '"></label>' +
+    '<label>Rozmístit znovu<input type="checkbox" name="re" style="width:auto"></label><p>Rozměr 15–300 mm. Součástky zůstanou na svých místech, jen ty, které by byly mimo desku, se přesunou dovnitř. Běžné cuprextity: 50 × 50, 75 × 100, 100 × 160 mm.</p>',
+    [['no', 'Zrušit'], ['ok', 'Použít']]).then(r => {
+    if (r !== 'ok') { pSyncBar(); return; }
+    const v = Object.fromEntries(new FormData(form)), f = x => Math.round(Math.max(15, Math.min(300, parseFloat(String(x).replace(',', '.')) || 0)) * 2) / 2;
+    const W = f(v.w), H = f(v.h); if (!W || !H) { pSyncBar(); return; }
+    pushUndo(); Object.assign(p, { size: 'c', W, H });
+    let moved = 0;
+    if (v.re) { P.placeAll(doc); p.tracks = []; }
+    else {
+      const sc = P.scene(doc), out = sc.fps.filter(fp => fp.abs.some(q => q.x - q.r < 1 || q.y - q.r < 1 || q.x + q.r > W - 1 || q.y + q.r > H - 1));
+      if (out.length) { for (const fp of out) delete p.pos[fp.it.uid]; P.placeAll(doc, out); moved = out.length; P.detach(doc, new Set(out.map(fp => fp.it.uid))); }
+      P.validate(doc);
+      if (p.tracks.some(t => !t.j)) P.autoroute(doc, { budget: 1200 });
+    }
+    touch(); pFit(); pSyncBar();
+    const left = v.re ? 0 : P.ratsnest(P.scene(doc)).length;
+    hint('Deska ' + num(W) + ' × ' + num(H) + ' mm' + (v.re ? ' – součástky rozmístěny znovu, klepněte na „Trasovat“.' : (moved ? ' – ' + moved + ' součástek přesunuto dovnitř desky.' : '.') + (left ? ' ' + left + ' spojů zbývá vést – upravte polohy, klepněte na „Rozmístit“ nebo „Propojky“.' : '')));
+  });
+}
 
 
 // ------------------------------------------------------------ přehled klávesových zkratek (? / F1 / ⌘/)

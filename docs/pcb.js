@@ -8,7 +8,7 @@ const ES = root.ES, IN = 2.54, G = 1.27, CLR = 0.4, EDGE = 1.0;
 const SIZES = { s: { name: 'Malá 50 × 50 mm', W: 50, H: 50 }, m: { name: 'Střední 100 × 80 mm', W: 100, H: 80 }, l: { name: 'Velká 160 × 100 mm (Eurokarta)', W: 160, H: 100 } };
 const WIDTHS = [[0.6, 'Tenké spoje 0,6 mm'], [0.8, 'Spoje 0,8 mm'], [1.0, 'Silné spoje 1,0 mm'], [1.5, 'Silové spoje 1,5 mm']];
 
-function empty(size) { const s = SIZES[size || 'm']; return { size: size || 'm', W: s.W, H: s.H, pos: {}, fp: {}, tracks: [], tw: 0.8 }; }
+function empty(size) { const s = SIZES[size || 'm'] || SIZES.m; return { size: size || 'm', W: s.W, H: s.H, pos: {}, fp: {}, tracks: [], tw: 0.8 }; }
 
 // ---------------------------------------------------------------- pouzdra
 // Popis pouzdra: typ rozmístění vývodů, výchozí rozteč p (mm), rozteč řad rs, vrták d,
@@ -271,7 +271,8 @@ function validate(doc) {
     const ns = trackNets(sc, t); if (ns.size > 1) { n++; return false; }
     if (t.j) { if (!ns.size) { n++; return false; } return true; }
     const net = [...ns][0], w = t.w || pcb.tw;
-    for (const q of sc.pads) if (q.net !== net || !net) { for (let i = 1; i < t.pts.length; i++) if (segPt(q.x, q.y, t.pts[i - 1][0], t.pts[i - 1][1], t.pts[i][0], t.pts[i][1]) < q.r + w / 2 + CLR - 0.1) { n++; return false; } }
+    if (t.pts.some(p => p[0] < w / 2 + 0.2 || p[1] < w / 2 + 0.2 || p[0] > pcb.W - w / 2 - 0.2 || p[1] > pcb.H - w / 2 - 0.2)) { n++; return false; } // mimo desku (po zmenšení)
+    for (const q of sc.pads) if (q.net !== net || !net) { for (let i = 1; i < t.pts.length; i++) if (segPt(q.x, q.y, t.pts[i - 1][0], t.pts[i - 1][1], t.pts[i][0], t.pts[i][1]) < q.r + w / 2 + CLR - 0.05) { n++; return false; } }
     return true;
   });
   return n;
