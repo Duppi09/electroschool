@@ -545,13 +545,13 @@ function labelSpots(sc, c) {
 // opt: { sel: Set uid, tsel: index spoje, rats, bad, bottom (pohled zespodu), hoverPad, hoverFp, pins }
 function draw(c, sc, opt) {
   opt = opt || {};
-  const pcb = sc.pcb, bot = !!opt.bottom;
+  const pcb = sc.pcb, bot = !!opt.bottom, real = !!opt.real && !bot;
   c.save();
   if (bot) { c.translate(pcb.W, 0); c.scale(-1, 1); }
   // deska se zaoblenými rohy a stínem
   c.save(); c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 6; c.shadowOffsetY = 1.2;
-  c.fillStyle = bot ? COL.fr4 : COL.mask; rrect(c, 0, 0, pcb.W, pcb.H, 1.5); c.fill(); c.restore();
-  c.strokeStyle = bot ? '#3a2e19' : COL.maskEdge; c.lineWidth = 0.35; rrect(c, 0, 0, pcb.W, pcb.H, 1.5); c.stroke();
+  c.fillStyle = bot ? COL.fr4 : real ? COL.mask : '#2f6b3c'; rrect(c, 0, 0, pcb.W, pcb.H, real ? 1.5 : 0.3); c.fill(); c.restore();
+  c.strokeStyle = bot ? '#3a2e19' : real ? COL.maskEdge : '#1e4a28'; c.lineWidth = 0.35; rrect(c, 0, 0, pcb.W, pcb.H, real ? 1.5 : 0.3); c.stroke();
   c.fillStyle = bot ? 'rgba(255,255,255,.06)' : 'rgba(255,255,255,.07)'; for (let x = IN; x < pcb.W; x += IN) for (let y = IN; y < pcb.H; y += IN) c.fillRect(x - 0.08, y - 0.08, 0.16, 0.16);
   // spoje: zespodu měď, shora prosvítají pod nepájivou maskou
   c.lineCap = 'round'; c.lineJoin = 'round';
@@ -559,17 +559,17 @@ function draw(c, sc, opt) {
     if (t.j) return; const w = t.w || pcb.tw;
     c.beginPath(); t.pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]));
     if (k === opt.tsel) { c.strokeStyle = 'rgba(90,176,255,.55)'; c.lineWidth = w + 1.2; c.stroke(); }
-    c.strokeStyle = bot ? COL.cu : COL.trace; c.lineWidth = w; c.stroke();
-    if (bot) { c.strokeStyle = 'rgba(255,230,180,.35)'; c.lineWidth = w * 0.3; c.stroke(); }
+    c.strokeStyle = bot || !real ? COL.cu : COL.trace; c.lineWidth = w; c.stroke();
+    if (bot || !real) { c.strokeStyle = 'rgba(255,230,180,.35)'; c.lineWidth = w * 0.3; c.stroke(); }
   });
   // plošky
   const padsOn = () => { for (const q of sc.pads) {
     const g = c.createRadialGradient(q.x - q.r * 0.3, q.y - q.r * 0.3, 0.1, q.x, q.y, q.r);
-    g.addColorStop(0, bot ? '#f0b46a' : '#f3d58c'); g.addColorStop(1, bot ? COL.cu : COL.pad);
+    g.addColorStop(0, real ? '#f3d58c' : '#f0b46a'); g.addColorStop(1, real ? COL.pad : COL.cu);
     c.fillStyle = q === opt.hoverPad ? COL.sel : g;
     if (q.sq) { rrect(c, q.x - q.r, q.y - q.r, 2 * q.r, 2 * q.r, 0.25); c.fill(); } else { c.beginPath(); c.arc(q.x, q.y, q.r, 0, 7); c.fill(); }
     c.fillStyle = COL.hole; c.beginPath(); c.arc(q.x, q.y, q.d / 2, 0, 7); c.fill();
-    if (!bot) { c.fillStyle = '#c4c7cc'; c.beginPath(); c.arc(q.x, q.y, Math.min(q.d / 2 - 0.05, 0.3), 0, 7); c.fill(); } // vývod součástky
+    if (real) { c.fillStyle = '#c4c7cc'; c.beginPath(); c.arc(q.x, q.y, Math.min(q.d / 2 - 0.05, 0.3), 0, 7); c.fill(); } // vývod součástky
   } };
   if (bot) padsOn();
   if (!bot) {
@@ -578,17 +578,17 @@ function draw(c, sc, opt) {
     for (const f of sc.fps) {
       const s = opt.sel && opt.sel.has(f.it.uid);
       c.save(); c.translate(f.x, f.y); c.rotate(f.r * Math.PI / 2);
-      drawBody(c, f);
-      if (s || f === opt.hoverFp) { c.save(); c.shadowColor = COL.sel; c.shadowBlur = 3; drawOutline(c, f, s ? COL.sel : 'rgba(90,176,255,.6)', s ? 0.4 : 0.25); c.restore(); }
+      if (real) drawBody(c, f); else drawOutline(c, f, s ? COL.sel : COL.silk, s ? 0.4 : 0.22);
+      if (real && (s || f === opt.hoverFp)) { c.save(); c.shadowColor = COL.sel; c.shadowBlur = 3; drawOutline(c, f, s ? COL.sel : 'rgba(90,176,255,.6)', s ? 0.4 : 0.25); c.restore(); }
       c.restore();
     }
     // vývody nad pouzdrem (pájecí body)
-    for (const q of sc.pads) if (q.fp.box.type === 'axial') { c.fillStyle = 'rgba(205,208,214,.95)'; c.beginPath(); c.arc(q.x, q.y, Math.min(q.d / 2, 0.42), 0, 7); c.fill(); }
+    if (real) for (const q of sc.pads) if (q.fp.box.type === 'axial') { c.fillStyle = 'rgba(205,208,214,.95)'; c.beginPath(); c.arc(q.x, q.y, Math.min(q.d / 2, 0.42), 0, 7); c.fill(); }
     // označení součástek
     const spots = labelSpots(sc, c);
     for (const f of sc.fps) {
       const [x, y] = spots.get(f); c.save(); c.lineJoin = 'round'; c.font = '700 1.9px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.strokeStyle = 'rgba(10,40,20,.85)'; c.lineWidth = 0.5; c.strokeText(f.name, x, y); c.fillStyle = COL.silk; c.fillText(f.name, x, y); c.restore();
+      c.strokeStyle = 'rgba(10,40,20,.85)'; c.lineWidth = real ? 0.5 : 0.35; c.strokeText(f.name, x, y); c.fillStyle = COL.silk; c.fillText(f.name, x, y); c.restore();
     }
     // názvy vývodů jen u vybrané součástky / pod myší (nebo při velkém přiblížení u modulů a desek)
     for (const f of sc.fps) {

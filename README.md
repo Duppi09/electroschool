@@ -54,9 +54,9 @@ Ze schématu z kategorie Elektrotechnika vznikne **jednovrstvá deska plošných
   - Motiv mědi: bílé tečky ve ploškách označují středy děr pro vrtání. Pro nažehlení toneru i pro fotocestu tiskněte bez zrcadlení.
   - Dále osazovací plán, vrtací plán se seznamem vrtáků a kusovník.
 - **Vzhled:**
-  - Pohled shora ukazuje součástky tak, jak skutečně vypadají: rezistory s barevnými proužky podle hodnoty, LED v barvě, TO-92, TO-220, DIP, relé, moduly a svorkovnice.
-  - Spoje jsou vidět pod zelenou maskou. Pohled zespodu (B) ukazuje měď na laminátu, tedy jak deska vypadá po vyleptání.
+  - Pohled shora ukazuje měděné spoje a plošky a bílé obrysy součástek (osazovací potisk).
   - Označení součástek se samo umístí tak, aby se nepřekrývalo. Názvy vývodů jsou vidět u lišt, svorkovnic, modulů a relé, u ostatních součástek po najetí myší.
+  - Volitelný pohled „Shora – vzhled součástek“ kreslí skutečný vzhled součástek. Pohled zespodu (B) ukazuje měď po vyleptání.
 - **První otevření DPS:** vybere se nejmenší deska, na kterou se součástky vejdou, součástky se rozmístí a spoje se rovnou natrasují.
 - **Uložení:** deska se ukládá do souboru `.cad` za data reality, pod značkou `#ELECTROSCHOOL-DPS#`.
 - Logická hradla se osazují jako DIP-14 (74HC00/02/04/08/32/86) s napájením VCC (pin 14) a GND (pin 7). Desky Arduino se připojují kolíkovou lištou, která obsahuje jen zapojené piny.

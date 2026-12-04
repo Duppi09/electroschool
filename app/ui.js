@@ -1424,7 +1424,7 @@ $('#autort').classList.toggle('on', autoRoute);
 (window.ES_EXAMPLES || []).forEach((ex, i) => { const o = document.createElement('option'); o.value = i; o.textContent = ex.title; $('#examples').append(o); });
 // ------------------------------------------------------------ plošný spoj (DPS)
 const P = ES.PCB, pview = { s: 6, ox: 40, oy: 40, fitted: false };
-let phoverFp = null, ptool = 'select', psel = new Set(), ptsel = -1, pdrag = null, pdraft = null, phover = null, pbottom = false, pbcache = { ver: -1 }, pmouse = { x: 0, y: 0 };
+let preal = false, phoverFp = null, ptool = 'select', psel = new Set(), ptsel = -1, pdrag = null, pdraft = null, phover = null, pbottom = false, pbcache = { ver: -1 }, pmouse = { x: 0, y: 0 };
 const PHINT = {
   select: 'DPS: táhnutím přesunete součástku (spoje se k ní dopočítají), R otočí, dvojklik = rozteč vývodů a vrták. Klik na spoj ho vybere, ⌫ smaže. Žluté čáry = spoje, které ještě nejsou vedené.',
   track: 'Ruční spoj: klepněte na plošku a pak na druhou plošku stejného spoje – cesta se najde sama po straně spojů. Esc = zpět na výběr.',
@@ -1451,7 +1451,7 @@ function renderPCB() {
   const dpr = window.devicePixelRatio || 1, W = cv.width / dpr, H = cv.height / dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#2b2d31'; ctx.fillRect(0, 0, W, H);
   const sc = pScene(); ctx.translate(pview.ox, pview.oy); ctx.scale(pview.s, pview.s);
-  P.draw(ctx, sc, { sel: psel, tsel: ptsel, rats: pbcache.rats, bad: pbcache.bad, bottom: pbottom, hoverPad: phover, hoverFp: phoverFp, pins: pview.s > 14 });
+  P.draw(ctx, sc, { sel: psel, tsel: ptsel, rats: pbcache.rats, bad: pbcache.bad, bottom: pbottom, real: preal, hoverPad: phover, hoverFp: phoverFp, pins: pview.s > 14 });
   if (pdraft) { ctx.save(); if (pbottom) { ctx.translate(doc.pcb.W, 0); ctx.scale(-1, 1); } ctx.strokeStyle = ptool === 'jumper' ? '#e0e0e0' : '#4c9bff'; ctx.lineWidth = 0.4; ctx.setLineDash([1, 0.7]); ctx.beginPath(); ctx.moveTo(pdraft.x, pdraft.y); ctx.lineTo(pmouse.x, pmouse.y); ctx.stroke(); ctx.restore(); }
   const out = sc.fps.filter(f => f.abs.some(q => q.x - q.r < 0 || q.y - q.r < 0 || q.x + q.r > doc.pcb.W || q.y + q.r > doc.pcb.H)).length;
   $('#pos').textContent = 'x ' + pmouse.x.toFixed(2).replace('.', ',') + '  y ' + pmouse.y.toFixed(2).replace('.', ',') + ' mm   ' + doc.pcb.W + '×' + doc.pcb.H + ' mm   nevedené: ' + pbcache.rats.length + (pbcache.bad.length ? '   ⚠ mezery: ' + pbcache.bad.length : '') + (out ? '   ⚠ mimo desku: ' + out : '') + (pbottom ? '   pohled zespodu' : '');
@@ -1548,7 +1548,7 @@ function pKey(e, k, mod) {
   if (k === 'a' && !mod) { pcmd('proute'); return; }
   if (k === 'p' && !mod) { pcmd('pjump'); return; }
   if (k === 'l' && !mod) { pcmd('pplace'); return; }
-  if (k === 'b' && !mod) { pbottom = !pbottom; $('#pcbview').value = pbottom ? 'bottom' : 'top'; render(); hint(pbottom ? 'Pohled zespodu (strana mědi).' : 'Pohled shora (strana součástek).'); return; }
+  if (k === 'b' && !mod) { pbottom = !pbottom; $('#pcbview').value = pbottom ? 'bottom' : preal ? 'real' : 'top'; render(); hint(pbottom ? 'Pohled zespodu (strana mědi).' : 'Pohled shora (strana součástek).'); return; }
   if (k === 'x' && !mod) { pcmd('pexport'); return; }
   if (k === 'enter' && psel.size === 1) { e.preventDefault(); const f = pScene().fps.find(f => psel.has(f.it.uid)); if (f) { const r = cv.getBoundingClientRect(), x = pbottom ? doc.pcb.W - f.x : f.x; pDbl({ clientX: r.left + pview.ox + x * pview.s, clientY: r.top + pview.oy + f.y * pview.s }); } return; }
   if (k.startsWith('arrow') && psel.size) { e.preventDefault(); pushUndo(); const st = e.shiftKey ? 2 * P.IN : P.G, dx = k === 'arrowleft' ? -st : k === 'arrowright' ? st : 0, dy = k === 'arrowup' ? -st : k === 'arrowdown' ? st : 0;
@@ -1605,7 +1605,7 @@ function buildPcbBar() {
   };
   const tw = $('#pcbw'); tw.innerHTML = P.WIDTHS.map(([w, n]) => '<option value="' + w + '">' + n + '</option>').join('');
   tw.onchange = () => { pScene(); doc.pcb.tw = +tw.value; touch(); hint('Šířka nových spojů ' + String(tw.value).replace('.', ',') + ' mm. Pro přetrasování smažte spoje a klepněte na „Trasovat“.'); tw.blur(); };
-  const vw = $('#pcbview'); vw.onchange = () => { pbottom = vw.value === 'bottom'; render(); vw.blur(); };
+  const vw = $('#pcbview'); vw.onchange = () => { pbottom = vw.value === 'bottom'; preal = vw.value === 'real'; render(); vw.blur(); };
 }
 function pSizeName() { const p = doc.pcb; return p.size in P.SIZES && P.SIZES[p.size].W === p.W && P.SIZES[p.size].H === p.H ? P.SIZES[p.size].name : String(p.W).replace('.', ',') + ' × ' + String(p.H).replace('.', ',') + ' mm'; }
 function pSyncBar() {
