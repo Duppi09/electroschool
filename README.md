@@ -304,6 +304,12 @@ Stejné schéma zobrazené jako skutečné přístroje (jističe na DIN liště,
 - Realistické zapojení se ukládá do souboru .cad za jeho konec (původní CADe_SIMU ho ignoruje). GRAFCET v realitě zobrazen není a zůstává propojený podle schématu.
 
 
+### Barvy vodičů v Realitě
+Volba barev (seznam v liště Reality, nabídne se i u „Zapojit podle schématu“): **ČSN EN IEC 60445** (instalace – L1 hnědá,
+L2 černá, L3 šedá, N modrá, PE zelenožlutá), **ČSN EN 60204-1** (stroje – silové černé, ovládací AC červené, DC modré)
+a **Přehledně – každý spoj jinou barvou** (výuka): sousední spoje na svorkách téhož přístroje mají vždy různou barvu,
+barvy se rozprostřou rovnoměrně, PE zůstává zelenožlutý a N modrý. V tmavém motivu mají vodiče světlý obrys.
+
 ## Domovní instalace
 
 V paletě (Schéma i Realita) se nahoře přepíná sada **Průmysl / Domovní instalace**. Domovní sada je rozdělená podle norem:

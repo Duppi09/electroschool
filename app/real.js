@@ -11,6 +11,7 @@ const INK = '#1d1d1f', BODY = '#f5f5f3', DARK = '#2b2b2e', METAL = '#c9ccd2';
 const WCOL = [
   ['#7a4a22', 'hnědá'], ['#1b1b1b', 'černá'], ['#8d8d8d', 'šedá'], ['#2f80ed', 'světle modrá'], ['gnye', 'zelenožlutá'],
   ['#d62828', 'červená'], ['#1f3a93', 'tmavě modrá'], ['#f28c28', 'oranžová'], ['#f4f4f4', 'bílá'], ['#8e44ad', 'fialová'],
+  ['#f3d21c', 'žlutá'], ['#14a5b8', 'tyrkysová'], ['#e84393', 'růžová'],
 ];
 const WNAME = Object.fromEntries(WCOL);
 function hexRgb(h) { const m = /rgba?\(\s*(\d+)\D+(\d+)\D+(\d+)/.exec(String(h)); if (m) return [+m[1], +m[2], +m[3]]; h = String(h || '#000').replace('#', ''); if (h.length === 3) h = h.split('').map(c => c + c).join(''); const v = parseInt(h, 16) || 0; return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; }
@@ -312,6 +313,7 @@ function drawWire(c, pts, col, sel, live) {
   c.lineCap = 'round'; c.lineJoin = 'round';
   if (sel) { c.strokeStyle = 'rgba(255,128,0,.85)'; c.lineWidth = 4.6; strokePath(c, pts); }
   if (live) { c.strokeStyle = 'rgba(255,214,64,.55)'; c.lineWidth = 3.4; strokePath(c, pts); }
+  if (ES.THEME && ES.THEME.dark) { c.strokeStyle = 'rgba(235,236,240,.7)'; c.lineWidth = 2.5; strokePath(c, pts); } // světlý obrys: i černý vodič je na tmavé desce vidět
   c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 2.1; strokePath(c, pts);
   c.lineWidth = 1.55;
   if (col === 'gnye') { c.strokeStyle = '#2f9e44'; strokePath(c, pts); c.setLineDash([2.4, 2.4]); c.strokeStyle = '#f3d21c'; strokePath(c, pts); c.setLineDash([]); }
@@ -1043,7 +1045,10 @@ function presetDevice(types, name) {
 const NORMS = {
   '60445': { name: 'ČSN EN IEC 60445 / ČSN 33 2000-5-51 (instalace)', short: 'ČSN EN IEC 60445' },
   '60204': { name: 'ČSN EN 60204-1 (stroje, rozvaděče)', short: 'ČSN EN 60204-1' },
+  'obvody': { name: 'Přehledně – každý spoj jinou barvou (výuka)', short: 'barvy spojů', free: true },
 };
+// barvy pro přehledné zapojení (zelenou a světle modrou nechává pro PE a N)
+const NET_COLS = ['#d62828', '#f28c28', '#f3d21c', '#8e44ad', '#14a5b8', '#e84393', '#7a4a22', '#f4f4f4', '#8d8d8d', '#1f3a93', '#1b1b1b'];
 const POWER_KINDS = new Set(['supply', 'contactor', 'motor3', 'motorYD', 'motor1', 'thermal', 'mstarter', 'rcd', 'emeter', 'emeter3', 'socket3', 'load3', 'mswitch']);
 const CONTROL_KINDS = new Set(['load', 'contact', 'hsw', 'meter']);
 function wireFunc(doc) {
@@ -1067,7 +1072,23 @@ function wireFunc(doc) {
   const own = { bits: Int32Array.from(bits) };
   for (const [, d, tn] of comps) for (const p of d.poles || []) { const a = find(tn[p.a]), b = find(tn[p.b]); if (a !== b) par[a] = b; }
   const gb = new Int32Array(n); for (let i = 0; i < n; i++) gb[find(i)] |= bits[i];
-  return { rn, net: k => rn.ofKey.get(k), info: t => ({ bits: gb[find(t)], own: own.bits[t], power: !!power[t], control: !!control[t], pe: !!peT[t], n: !!nT[t] }) };
+  // přehledné barvy: sousední spoje (svorky téhož přístroje) dostanou různé barvy, barvy se rozprostřou rovnoměrně
+  let ncol = null;
+  const netCol = t => {
+    if (!ncol) {
+      ncol = new Map(); const adj = new Map(), add = (a, b) => { if (!adj.has(a)) adj.set(a, new Set()); adj.get(a).add(b); };
+      for (const [, , tn] of comps) { const u = [...new Set(tn.filter(x => x !== undefined))]; for (const a of u) for (const b of u) if (a !== b) add(a, b); }
+      const cnt = new Map(NET_COLS.map(c => [c, 0])), skip = i => peT[i] || nT[i] || (gb[find(i)] & 24);
+      const order = [...adj.keys()].filter(i => !skip(i)).sort((a, b) => adj.get(b).size - adj.get(a).size || a - b);
+      for (const i of order) {
+        const taken = new Set([...adj.get(i)].map(j => ncol.get(j)).filter(Boolean));
+        const c = NET_COLS.filter(x => !taken.has(x)).sort((a, b) => cnt.get(a) - cnt.get(b))[0] || NET_COLS[i % NET_COLS.length];
+        ncol.set(i, c); cnt.set(c, cnt.get(c) + 1);
+      }
+    }
+    return ncol.get(t) || NET_COLS[t % NET_COLS.length];
+  };
+  return { rn, netCol, net: k => rn.ofKey.get(k), info: t => ({ bits: gb[find(t)], own: own.bits[t], power: !!power[t], control: !!control[t], pe: !!peT[t], n: !!nT[t] }) };
 }
 const C = { br: '#7a4a22', bk: '#1b1b1b', gy: '#8d8d8d', lb: '#2f80ed', pe: 'gnye', rd: '#d62828', db: '#1f3a93', or: '#f28c28' };
 function normColorOf(f, t, std) {
@@ -1075,6 +1096,7 @@ function normColorOf(f, t, std) {
   if (b & 16 || x.pe) return [C.pe, 'ochranný vodič PE'];
   if (b & 8 || x.n) return [C.lb, 'střední (nulový) vodič N'];
   const phases = [1, 2, 4].filter(p => b & p);
+  if (std === 'obvody') { const c = f.netCol(t); return [c, 'spoj ' + (WNAME[c] || c) + (phases.length ? ' (' + phases.map(p => ES.POT_NAME[p]).join('+') + ')' : '') + ' – přehledné barvy, ne podle normy']; }
   if (std === '60204') {
     if (b & 64 && !(b & 39)) return [C.db, 'řídicí obvod DC, záporný pól (L−)'];
     if (b & 32 && !(b & 7)) return [C.db, 'řídicí obvod DC (L+)'];

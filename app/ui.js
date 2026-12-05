@@ -1462,9 +1462,11 @@ async function rColorCheck() {
 async function rFromSchema() {
   if (sim) return;
   const n = doc.real.wires.length;
-  if (n && (await ask('<h2>Zapojit podle schématu</h2><p>V realitě je už natažených ' + n + ' vodičů. Nahradit je zapojením ze schématu? Barvy se určí podle zvolené normy (' + esc(R.NORMS[wnorm].short) + ').</p>', [['no', 'Zrušit'], ['ok', 'Nahradit']])) !== 'ok') return;
+  const pick = '<label>Barvy vodičů<select name="nm">' + Object.entries(R.NORMS).map(([k, v]) => '<option value="' + k + '"' + (k === (wnorm === '60445' && !n ? 'obvody' : wnorm) ? ' selected' : '') + '>' + esc(v.name) + '</option>').join('') + '</select></label>';
+  if ((await ask('<h2>Zapojit podle schématu</h2><p>' + (n ? 'V realitě je už natažených ' + n + ' vodičů – nahradí se zapojením ze schématu. ' : '') + 'Vodiče se natáhnou mezi svorky přístrojů podle schématu.</p>' + pick + '<p><b>Přehledně</b> = každý spoj má jinou barvu (sousední spoje se nikdy nepletou), PE zůstává zelenožlutý a N modrý. Podle normy jsou fáze hnědá / černá / šedá a ovládací obvody jednobarevné.</p>', [['no', 'Zrušit'], ['ok', n ? 'Nahradit' : 'Zapojit']])) !== 'ok') return;
+  const v = Object.fromEntries(new FormData(form)); if (v.nm && R.NORMS[v.nm]) { wnorm = v.nm; try { localStorage.setItem('es.wnorm', wnorm); } catch (e) {} const ns = $('#wnorm'); if (ns) ns.value = wnorm; }
   pushUndo(); doc.real.wires = R.wiresFromSchema(doc); { const f = R.wireFunc(doc); for (const w of doc.real.wires) w.c = R.normColor(doc, w, wnorm, f)[0]; } rcmp = null; rbad = null; touch(); render();
-  hint('Nataženo ' + doc.real.wires.length + ' vodičů podle schématu.');
+  hint('Nataženo ' + doc.real.wires.length + ' vodičů podle schématu, barvy: ' + R.NORMS[wnorm].name + '. Jinou volbu barev použijete v seznamu norem a „Přebarvit“.');
 }
 async function rToSchema() {
   if (sim) return;
@@ -2184,7 +2186,7 @@ if (themeMQ) { const f = () => { if (themePref === 'auto') applyTheme(true); }; 
 { const b = $('#themebtn'); if (b) { b.addEventListener('contextmenu', e => { e.preventDefault(); setTheme('auto'); }); let lt = null; b.addEventListener('touchstart', () => { lt = setTimeout(() => { lt = 'done'; setTheme('auto'); }, 600); }, { passive: true }); b.addEventListener('touchend', e => { if (lt === 'done') e.preventDefault(); else clearTimeout(lt); lt = null; }); } }
 applyTheme(false);
 buildToolbar(); buildPcbBar(); buildPalette(); buildRealPalette(); setTool({ kind: 'select' }); title();
-{ const ns = $('#wnorm'); if (ns) { ns.innerHTML = Object.entries(R.NORMS).map(([k, v]) => '<option value="' + k + '"' + (k === wnorm ? ' selected' : '') + '>' + esc(v.name) + '</option>').join(''); ns.onchange = () => { wnorm = ns.value; try { localStorage.setItem('es.wnorm', wnorm); } catch (e) {} rbad = null; render(); hint('Norma barev vodičů: ' + R.NORMS[wnorm].name + '. Nové vodiče s barvou „A“ se obarví podle ní; stávající přebarvíte tlačítkem.'); ns.blur(); }; } }
+{ const ns = $('#wnorm'); if (ns) { ns.innerHTML = Object.entries(R.NORMS).map(([k, v]) => '<option value="' + k + '"' + (k === wnorm ? ' selected' : '') + '>' + esc(v.name) + '</option>').join(''); ns.onchange = () => { wnorm = ns.value; try { localStorage.setItem('es.wnorm', wnorm); } catch (e) {} rbad = null; render(); hint('Barvy vodičů: ' + R.NORMS[wnorm].name + '. Nové vodiče s barvou „A“ se obarví podle ní; stávající přebarvíte tlačítkem.'); ns.blur(); }; } }
 new ResizeObserver(render).observe(stage);
 window.addEventListener('beforeunload', e => { if (dirty && !native) { e.preventDefault(); e.returnValue = ''; } });
 if (native) native.postMessage({ cmd: 'ready' });
