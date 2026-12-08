@@ -36,4 +36,7 @@ if (typeof benchDoc === 'function') { const d = benchDoc(); ES.PCB.sync(d); dele
   d.pcb.tracks.push({ net: a.net, pts: [[a.x, a.y], [b.x + 0.3, b.y], [far.x, far.y]] });
   const bad0 = ES.PCB.drc(ES.PCB.scene(d)).length, f = ES.PCB.fixClearance(d, 3000);
   ok(bad0 > 0 && f.bad === 0, 'spoj přes cizí plošku: DRC ' + bad0 + ' → po opravě ' + f.bad + ' (přetrasováno ' + f.removed + ', nevedeno ' + f.failed + ')'); }
+// motiv mědi: plošky nesmí dostat zděděný obrys (stroke-width 1 = 1 mm by je zvětšil a slil)
+if (typeof benchDoc === 'function') { const d = benchDoc(); ES.PCB.sync(d); delete d.pcb._fresh; ES.PCB.autoplace(d, { budget: 800, fromSchema: false }); const sv = ES.PCB.svg(d, 'cu', false, 0.1);
+  ok(!/<g[^>]*stroke=/.test(sv) && !(sv.match(/<(circle|rect)[^>]*fill="#000"[^>]*>/g) || []).some(x => /stroke="(?!none)/.test(x)), 'motiv mědi: plošky bez obrysu (velikost plošek odpovídá)'); }
 print(bad ? 'CHYB: ' + bad : 'DPS OK');

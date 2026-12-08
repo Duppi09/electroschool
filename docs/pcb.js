@@ -1038,7 +1038,7 @@ function svg(doc, kind, mirror, grow) {
   s += '<rect x="' + (-m) + '" y="' + (-m) + '" width="' + (W + 2 * m) + '" height="' + (H + 2 * m + 8) + '" fill="#fff"/>\n';
   const title = { cu: 'Měď (strana spojů) – motiv k leptání' + (mirror ? ', zrcadleně' : ', pohled ze strany součástek') + (gw ? ', přídavek na podleptání +' + String(gw).replace('.', ',') + ' mm' : ''), silk: 'Osazovací plán (strana součástek)', drill: 'Vrtací plán' }[kind];
   s += '<text x="0" y="' + f2(H + 5) + '" font-family="Helvetica,Arial" font-size="2.2" fill="#000">' + esc(title) + ' · ' + W + ' × ' + H + ' mm · tisk v měřítku 100 %</text>\n';
-  s += '<g' + tf + (kind === 'cu' ? ' fill="#000" stroke="#000"' : '') + '>\n';
+  s += '<g' + tf + '>\n'; // pozor: žádný zděděný stroke – výchozí tloušťka 1 = 1 mm by plošky zvětšila a slila
   if (kind === 'cu') {
     s += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="none" stroke="#000" stroke-width="0.15"/>\n';
     const G = growMap(sc, gw);
@@ -1046,7 +1046,7 @@ function svg(doc, kind, mirror, grow) {
     sc.pads.forEach((q, i) => {
       const r = q.r + G.pg[i] / 2;
       s += q.sq ? '<rect x="' + f2(q.x - r) + '" y="' + f2(q.y - r) + '" width="' + f2(2 * r) + '" height="' + f2(2 * r) + '" fill="#000"/>\n' : '<circle cx="' + f2(q.x) + '" cy="' + f2(q.y) + '" r="' + f2(r) + '" fill="#000"/>\n';
-      s += '<circle cx="' + f2(q.x) + '" cy="' + f2(q.y) + '" r="0.35" fill="#fff"/>\n'; // středicí důlek pro vrtání
+      s += '<circle cx="' + f2(q.x) + '" cy="' + f2(q.y) + '" r="0.35" fill="#fff" stroke="none"/>\n'; // středicí důlek pro vrtání
     });
   } else if (kind === 'silk') {
     s += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="none" stroke="#000" stroke-width="0.25"/>\n';
