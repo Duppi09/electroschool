@@ -415,9 +415,25 @@ function drawItem(c, it, opt) {
 }
 
 // ---- tmavý režim: barvy kreslené na plátno se přemapují (papír tmavý, inkoust světlý, barvy zůstanou čitelné)
-const THEME = { dark: false }, TCACHE = new Map();
+const THEME = { dark: false, print: false }, TCACHE = new Map(), PCACHE = new Map();
+// tisk s maximálním kontrastem: šedé a tmavé barvy → čistě černá, světlé výplně → bílá, sytě barevné zůstanou
+function printColor(v) {
+  let r = PCACHE.get(v); if (r !== undefined) return r;
+  r = v; const s = v.trim().toLowerCase(); let m, R, G, B, A = 1;
+  if ((m = /^#([0-9a-f]{3,8})$/.exec(s))) { let h = m[1]; if (h.length <= 4) h = h.split('').map(c => c + c).join(''); R = parseInt(h.slice(0, 2), 16); G = parseInt(h.slice(2, 4), 16); B = parseInt(h.slice(4, 6), 16); if (h.length === 8) A = parseInt(h.slice(6, 8), 16) / 255; }
+  else if ((m = /^rgba?\(([^)]*)\)$/.exec(s))) { const q = m[1].split(',').map(parseFloat); [R, G, B] = q; if (q.length > 3) A = q[3]; }
+  else if (s === 'black') { R = G = B = 0; } else if (s === 'white') { R = G = B = 255; }
+  if (R !== undefined) {
+    const mx = Math.max(R, G, B) / 255, mn = Math.min(R, G, B) / 255, L = (mx + mn) / 2, d = mx - mn, S = d === 0 ? 0 : d / (1 - Math.abs(2 * L - 1));
+    if (S < 0.25 || L < 0.3) r = L > 0.82 ? 'rgba(255,255,255,' + A + ')' : 'rgba(0,0,0,' + (A < 0.5 ? A * 1.6 : 1) + ')';
+    else if (L > 0.85) r = 'rgba(255,255,255,' + A + ')';
+  }
+  PCACHE.set(v, r); return r;
+}
 function themeColor(v) {
-  if (!THEME.dark || typeof v !== 'string') return v;
+  if (typeof v !== 'string') return v;
+  if (THEME.print) return printColor(v);
+  if (!THEME.dark) return v;
   let r = TCACHE.get(v); if (r !== undefined) return r;
   r = v; let m, R, G, B, A = 1, s = v.trim().toLowerCase();
   if (s === 'white') s = '#fff'; else if (s === 'black') s = '#000';

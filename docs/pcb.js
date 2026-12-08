@@ -984,19 +984,21 @@ function draw(c, sc, opt) {
 }
 
 // ---------------------------------------------------------------- export k leptání (SVG 1:1)
-function svg(doc, kind, mirror) {
-  const sc = scene(doc), pcb = sc.pcb, W = pcb.W, H = pcb.H, m = 5, f2 = v => Math.round(v * 1000) / 1000;
+// grow = přídavek na podleptání (mm): spoje o grow širší, plošky o grow/2 větší – motiv pro leptání je sytě černý
+function svg(doc, kind, mirror, grow) {
+  const sc = scene(doc), pcb = sc.pcb, W = pcb.W, H = pcb.H, m = 5, f2 = v => Math.round(v * 1000) / 1000, gw = kind === 'cu' ? (+grow || 0) : 0;
   const tf = mirror ? ' transform="translate(' + f2(W) + ',0) scale(-1,1)"' : '';
   let s = '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="' + (W + 2 * m) + 'mm" height="' + (H + 2 * m + 8) + 'mm" viewBox="' + (-m) + ' ' + (-m) + ' ' + (W + 2 * m) + ' ' + (H + 2 * m + 8) + '">\n';
   s += '<rect x="' + (-m) + '" y="' + (-m) + '" width="' + (W + 2 * m) + '" height="' + (H + 2 * m + 8) + '" fill="#fff"/>\n';
-  const title = { cu: 'Měď (strana spojů) – motiv k leptání' + (mirror ? ', zrcadleně' : ', pohled ze strany součástek'), silk: 'Osazovací plán (strana součástek)', drill: 'Vrtací plán' }[kind];
-  s += '<text x="0" y="' + f2(H + 5) + '" font-family="Helvetica,Arial" font-size="2.2">' + esc(title) + ' · ' + W + ' × ' + H + ' mm · tisk v měřítku 100 %</text>\n';
-  s += '<g' + tf + '>\n';
+  const title = { cu: 'Měď (strana spojů) – motiv k leptání' + (mirror ? ', zrcadleně' : ', pohled ze strany součástek') + (gw ? ', přídavek na podleptání +' + String(gw).replace('.', ',') + ' mm' : ''), silk: 'Osazovací plán (strana součástek)', drill: 'Vrtací plán' }[kind];
+  s += '<text x="0" y="' + f2(H + 5) + '" font-family="Helvetica,Arial" font-size="2.2" fill="#000">' + esc(title) + ' · ' + W + ' × ' + H + ' mm · tisk v měřítku 100 %</text>\n';
+  s += '<g' + tf + (kind === 'cu' ? ' fill="#000" stroke="#000"' : '') + '>\n';
   if (kind === 'cu') {
     s += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="none" stroke="#000" stroke-width="0.15"/>\n';
-    for (const t of pcb.tracks) if (!t.j) s += '<polyline points="' + t.pts.map(p => f2(p[0]) + ',' + f2(p[1])).join(' ') + '" fill="none" stroke="#000" stroke-width="' + (t.w || pcb.tw) + '" stroke-linecap="round" stroke-linejoin="round"/>\n';
+    for (const t of pcb.tracks) if (!t.j) s += '<polyline points="' + t.pts.map(p => f2(p[0]) + ',' + f2(p[1])).join(' ') + '" fill="none" stroke="#000" stroke-width="' + f2((t.w || pcb.tw) + gw) + '" stroke-linecap="round" stroke-linejoin="round"/>\n';
     for (const q of sc.pads) {
-      s += q.sq ? '<rect x="' + f2(q.x - q.r) + '" y="' + f2(q.y - q.r) + '" width="' + f2(2 * q.r) + '" height="' + f2(2 * q.r) + '" fill="#000"/>\n' : '<circle cx="' + f2(q.x) + '" cy="' + f2(q.y) + '" r="' + f2(q.r) + '" fill="#000"/>\n';
+      const r = q.r + gw / 2;
+      s += q.sq ? '<rect x="' + f2(q.x - r) + '" y="' + f2(q.y - r) + '" width="' + f2(2 * r) + '" height="' + f2(2 * r) + '" fill="#000"/>\n' : '<circle cx="' + f2(q.x) + '" cy="' + f2(q.y) + '" r="' + f2(r) + '" fill="#000"/>\n';
       s += '<circle cx="' + f2(q.x) + '" cy="' + f2(q.y) + '" r="0.35" fill="#fff"/>\n'; // středicí důlek pro vrtání
     }
   } else if (kind === 'silk') {

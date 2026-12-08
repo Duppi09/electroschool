@@ -54,6 +54,11 @@ Ze schématu z kategorie Elektrotechnika vznikne **jednovrstvá deska plošných
   - Na Macu a iPadu se otevře systémový tiskový dialog, ve webu tiskový dialog prohlížeče.
   - ⌘P (tlačítko Tisk) ve Schématu a v Realitě vytiskne zapojení na stránku A4.
 - **Export k leptání:** SVG v měřítku 1 : 1, nebo jedna stránka HTML se vším k tisku. Tiskněte na 100 %.
+- **Tonerový přenos:** motiv mědi je čistě černý na bílé (žádné šedé okraje, tisk bez úspory barev). Volba **Rezerva na
+  podleptání** (+0,1 mm doporučeno, +0,2 mm pro slabší toner) rozšíří spoje a plošky, aby je kyselina na okrajích
+  nepodleptala. Tiskněte laserem na lesklý papír, sytost na maximum, bez zrcadlení (motiv je z pohledu součástek).
+- **Tisk schématu a jednopólového schématu** má maximální kontrast: šedé čáry a texty jsou čistě černé, světlé výplně bílé,
+  barevné prvky (N, PE…) zůstávají. Realita se tiskne barevně jako obrázek.
   - Motiv mědi: bílé tečky ve ploškách označují středy děr pro vrtání. Pro nažehlení toneru i pro fotocestu tiskněte bez zrcadlení.
   - Dále osazovací plán, vrtací plán se seznamem vrtáků a kusovník.
 - **Vzhled:**

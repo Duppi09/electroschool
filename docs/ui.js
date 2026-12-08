@@ -1703,12 +1703,14 @@ function pExport() {
   ask('<h2>Export k leptání</h2>' + warn +
     '<label>Výstup<select name="k"><option value="cu">Měď – motiv k leptání</option><option value="silk">Osazovací plán</option><option value="drill">Vrtací plán</option><option value="all">Vše (měď, osazovací a vrtací plán, kusovník)</option><option value="bom">Kusovník (text)</option></select></label>' +
     '<label>Zrcadlit<input type="checkbox" name="m" style="width:auto"></label>' +
+    '<label>Rezerva na podleptání<select name="g"><option value="0">bez přídavku</option><option value="0.1" selected>+0,1 mm (doporučeno)</option><option value="0.2">+0,2 mm (slabší toner)</option></select></label>' +
+    '<p><b>Tonerový přenos:</b> tiskněte laserovou tiskárnou na lesklý (křídový) papír, v nastavení tiskárny zapněte <b>nejvyšší sytost / tmavost</b>, vypněte úsporu toneru a tiskněte černobíle. Motiv mědi je čistě černý bez šedých okrajů; přídavek rozšíří spoje a plošky, aby je kyselina na okrajích nepodleptala.' + (Math.min(...doc.pcb.tracks.filter(t => !t.j).map(t => t.w || doc.pcb.tw), doc.pcb.tw) < 0.8 ? ' Spoje 0,6 mm jsou na hraně – pro nažehlení raději šířku spojů 0,8 mm a víc.' : '') + '</p>' +
     '<p><b>Tisknout…</b> vytiskne vybranou část přímo z aplikace (u „Vše“ každou na vlastní stránku). Soubor SVG i tisk jsou v měřítku 1 : 1 – v tiskovém dialogu nechte měřítko 100 % (bez „přizpůsobit stránce“) a ověřte pravítkem rozměr desky ' + doc.pcb.W + ' × ' + doc.pcb.H + ' mm. Motiv je kreslený z pohledu ze strany součástek: pro nažehlení toneru i fotocestu s fólií položenou potiskem na desku tiskněte <b>bez zrcadlení</b>. Zrcadlení zapněte, jen když fólii pokládáte potiskem nahoru. Bílé tečky uprostřed plošek označují středy děr pro vrtání.</p>',
     [['no', 'Zrušit'], ['print', 'Tisknout…'], ['ok', 'Uložit']]).then(r => {
     if (r !== 'ok' && r !== 'print') return;
     const v = Object.fromEntries(new FormData(form)), base = fileName.replace(/\.cad$/i, '');
     if (r === 'print' || v.k === 'all') {
-      const pages = v.k === 'all' ? ['cu', 'silk', 'drill', 'bom'] : [v.k], html = pcbPrintHTML(pages, !!v.m, base);
+      const pages = v.k === 'all' ? ['cu', 'silk', 'drill', 'bom'] : [v.k], html = pcbPrintHTML(pages, !!v.m, base, +v.g || 0);
       if (r === 'print') { printHTML(html, base + ' – DPS'); return; }
       return saveOut(base + ' - DPS k tisku.html', encodeText(html), 'text/html', 'Stránka HTML', '.html');
     }
@@ -1716,7 +1718,7 @@ function pExport() {
       const t = 'Kusovník – ' + base + '\nDeska ' + doc.pcb.W + ' × ' + doc.pcb.H + ' mm, jednostranná\n\n' + P.bom(doc).map(b => b.refs.length + '×  ' + b.name + (b.val ? ' ' + b.val : '') + '  (' + b.pkg + ')  ' + b.refs.join(', ')).join('\n') + '\n';
       return saveOut(base + ' - kusovnik.txt', encodeText(t), 'text/plain', 'Text', '.txt');
     }
-    const s = P.svg(doc, v.k, !!v.m), nm = base + ' - DPS ' + { cu: 'med' + (v.m ? ' zrcadlene' : ''), silk: 'osazovaci plan', drill: 'vrtani' }[v.k] + '.svg';
+    const s = P.svg(doc, v.k, !!v.m, +v.g || 0), nm = base + ' - DPS ' + { cu: 'med' + (v.m ? ' zrcadlene' : ''), silk: 'osazovaci plan', drill: 'vrtani' }[v.k] + '.svg';
     saveOut(nm, encodeText(s), 'image/svg+xml', 'Obrázek SVG', '.svg');
   });
 }
@@ -1725,9 +1727,9 @@ function bomHTML(base) {
   return '<h1>Kusovník – ' + esc(base) + '</h1><p>Deska ' + doc.pcb.W + ' × ' + doc.pcb.H + ' mm, jednostranná</p><table><tr><th>Ks</th><th>Součástka</th><th>Hodnota</th><th>Pouzdro</th><th>Označení</th></tr>' +
     P.bom(doc).map(b => '<tr><td>' + b.refs.length + '</td><td>' + esc(b.name) + '</td><td>' + esc(b.val) + '</td><td>' + esc(b.pkg) + '</td><td>' + esc(b.refs.join(', ')) + '</td></tr>').join('') + '</table>';
 }
-function pcbPrintHTML(pages, mirror, base) {
-  const body = pages.map(k => '<section>' + (k === 'bom' ? bomHTML(base) : P.svg(doc, k, mirror && k === 'cu').replace(/^<\?xml[^>]*>\s*/, '')) + '</section>').join('');
-  return '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(base) + ' – DPS</title><style>@page { margin: 10mm; } html, body { margin: 0; background: #fff; color: #000; font: 11pt -apple-system, Helvetica, Arial, sans-serif; }' +
+function pcbPrintHTML(pages, mirror, base, grow) {
+  const body = pages.map(k => '<section>' + (k === 'bom' ? bomHTML(base) : P.svg(doc, k, mirror && k === 'cu', grow).replace(/^<\?xml[^>]*>\s*/, '')) + '</section>').join('');
+  return '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(base) + ' – DPS</title><style>@page { margin: 10mm; } html, body { margin: 0; background: #fff; color: #000; font: 11pt -apple-system, Helvetica, Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; } svg { shape-rendering: geometricPrecision; }' +
     ' section { page-break-after: always; break-after: page; } section:last-child { page-break-after: auto; break-after: auto; } svg { display: block; }' +
     ' table { border-collapse: collapse; width: 100%; } th, td { border: 1px solid #999; padding: 3px 6px; text-align: left; font-size: 10pt; } h1 { font-size: 15pt; margin: 0 0 4px; }</style></head><body>' + body + '</body></html>';
 }
@@ -1740,13 +1742,17 @@ function printHTML(html, title) {
 // tisk schématu nebo reality (obrázek přes celou šířku stránky)
 function printView() {
   if (mode === 'pcb') { pExport(); return; }
+  const th = Object.assign({}, ES.THEME); ES.THEME.dark = false; ES.THEME.print = mode !== 'real'; // tisk: maximální kontrast (realita zůstává barevná jako fotka)
+  try { printView2(); } finally { Object.assign(ES.THEME, th); }
+}
+function printView2() {
   let c;
-  if (mode === 'dist') { c = dExportCanvas(5); if (!c) return; }
+  if (mode === 'dist') { c = dExportCanvas(6, true); if (!c) return; }
   else   if (mode === 'real') { const sc = rScene(); if (!sc.devs.length) return; let b = null; for (const g of sc.devs) { const q = [g.x, g.y, g.x + g.w, g.y + g.h]; b = b ? [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[2]), Math.max(b[3], q[3])] : q; }
     const m = 25, k = 5; c = document.createElement('canvas'); c.width = (b[2] - b[0] + 2 * m) * k; c.height = (b[3] - b[1] + 2 * m) * k; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.scale(k, k); x.translate(m - b[0], m - b[1]); R.drawScene(x, doc, sc, { sim }); }
-  else { const b = bounds(doc.items); if (!b) return; const m = 9, sc = 8; c = document.createElement('canvas'); c.width = (b[2] - b[0] + 2 * m) * sc; c.height = (b[3] - b[1] + 2 * m) * sc; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.scale(sc, sc); x.translate(m - b[0], m - b[1]); drawScene(x, { sim }); }
+  else { const b = bounds(doc.items); if (!b) return; const m = 9, sc = 12; c = document.createElement('canvas'); c.width = (b[2] - b[0] + 2 * m) * sc; c.height = (b[3] - b[1] + 2 * m) * sc; const x = ES.themeCtx(c.getContext('2d')); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.scale(sc, sc); x.translate(m - b[0], m - b[1]); drawScene(x, { sim }); }
   const land = c.width > c.height, base = fileName.replace(/\.cad$/i, '');
-  printHTML('<!doctype html><html><head><meta charset="utf-8"><title>' + esc(base) + '</title><style>@page { size: A4 ' + (land ? 'landscape' : 'portrait') + '; margin: 10mm; } html, body { margin: 0; } h1 { font: 600 12pt -apple-system, Helvetica, Arial, sans-serif; margin: 0 0 4mm; } img { width: 100%; max-height: ' + (land ? 170 : 255) + 'mm; object-fit: contain; display: block; }</style></head><body><h1>' + esc(base) + (mode === 'real' ? ' – realita' : '') + '</h1><img src="' + c.toDataURL('image/png') + '"></body></html>', base);
+  printHTML('<!doctype html><html><head><meta charset="utf-8"><title>' + esc(base) + '</title><style>@page { size: A4 ' + (land ? 'landscape' : 'portrait') + '; margin: 10mm; } html, body { margin: 0; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; } h1 { font: 600 12pt -apple-system, Helvetica, Arial, sans-serif; margin: 0 0 4mm; } img { width: 100%; max-height: ' + (land ? 170 : 255) + 'mm; object-fit: contain; display: block; }</style></head><body><h1>' + esc(base) + (mode === 'real' ? ' – realita' : '') + '</h1><img src="' + c.toDataURL('image/png') + '"></body></html>', base);
 }
 function saveOut(name, u8, mime, desc, ext) { if (native) native.postMessage({ cmd: 'export', name, data: b64(u8) }); else webSave(name, u8, mime, [{ description: desc, accept: { [mime]: [ext] } }]); }
 function buildPcbBar() {
@@ -2093,10 +2099,10 @@ function dIssues() {
   ask('<h2>Kontrola rozvaděče</h2><p>' + (res.nErr ? res.nErr + ' chyb' : 'Bez chyb') + (res.nWarn ? ', ' + res.nWarn + ' upozornění' : '') + '. Pravidla: Ib ≤ In ≤ Iz (ČSN 33 2000-4-43), úbytek napětí (ČSN 33 2000-5-52), chrániče 30 mA (ČSN 33 2000-4-41, -7-701), selektivita, rozdělení fází.</p>' +
     (res.issues.length ? '<ul class="diss dlg">' + res.issues.map(i => '<li class="' + i.lvl + '">' + esc(i.msg) + (i.norm ? '<small>' + esc(i.norm) + '</small>' : '') + '</li>').join('') + '</ul>' : '<p class="dok">✔ Vše v pořádku.</p>'), [['ok', 'Zavřít']]);
 }
-function dExportCanvas(k) {
+function dExportCanvas(k, contrast) {
   const dd = dData(); if (!dd) return null; k = k || 5;
   const c = document.createElement('canvas'); c.width = Math.ceil((dd.L.W + 30) * k); c.height = Math.ceil((dd.L.H + 30) * k);
-  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.scale(k, k); x.translate(15, 15); D.draw(x, doc.dist, dd.L, { res: dd.res }); return c;
+  const x = contrast ? ES.themeCtx(c.getContext('2d')) : c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.scale(k, k); x.translate(15, 15); D.draw(x, doc.dist, dd.L, { res: dd.res }); return c;
 }
 async function dcmd(c, target) {
   const d = doc.dist;
