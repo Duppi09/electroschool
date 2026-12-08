@@ -29,4 +29,11 @@ if (typeof benchDoc === 'function') { const d = benchDoc(); ES.PCB.sync(d); dele
   ok(q && Math.hypot(q.pads[0].x - q.pads[1].x, q.pads[0].y - q.pads[1].y) - 2 * q.pads[0].r >= 0.89, 'TO-92: mezera mezi ploškami ≥ 0,9 mm');
   const G = ES.PCB.growMap(sc, 0.2); let after = Infinity; sc.pads.forEach((a, i) => sc.pads.forEach((b, j) => { if (j > i && !(a.net != null && a.net === b.net)) after = Math.min(after, Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r - G.pg[i] / 2 - G.pg[j] / 2); }));
   ok(after >= Math.min(ES.PCB.GROW_GAP, G.minGap) - 0.001, 'přídavek na podleptání nezmenší mezeru pod 0,5 mm (' + after.toFixed(2) + ' mm)'); }
+// oprava mezer před tiskem: spoj vedený přes cizí plošku tranzistoru se smaže a znovu natrasuje
+if (typeof benchDoc === 'function') { const d = benchDoc(); ES.PCB.sync(d); delete d.pcb._fresh; ES.PCB.autoplace(d, { budget: 1500, fromSchema: false }); let sc = ES.PCB.scene(d);
+  ok(!ES.PCB.shortedPins(sc).length, 'žádná součástka nemá vývody spojené ve schématu');
+  const q = sc.fps.find(f => /^Q/.test(f.name)), a = q.abs[0], b = q.abs[2], far = sc.pads.find(p => p.net === a.net && p.fp !== q);
+  d.pcb.tracks.push({ net: a.net, pts: [[a.x, a.y], [b.x + 0.3, b.y], [far.x, far.y]] });
+  const bad0 = ES.PCB.drc(ES.PCB.scene(d)).length, f = ES.PCB.fixClearance(d, 3000);
+  ok(bad0 > 0 && f.bad === 0, 'spoj přes cizí plošku: DRC ' + bad0 + ' → po opravě ' + f.bad + ' (přetrasováno ' + f.removed + ', nevedeno ' + f.failed + ')'); }
 print(bad ? 'CHYB: ' + bad : 'DPS OK');

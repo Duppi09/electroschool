@@ -1696,12 +1696,19 @@ async function pcmd(c) {
     case 'pclear': pushUndo(); doc.pcb.tracks = []; ptsel = -1; touch(); render(); hint('Všechny spoje smazány.'); return;
   }
 }
-function pExport() {
+async function pExport() {
   const sc = pScene();
   if (!sc.fps.length) { hint('Na desce nejsou žádné součástky – DPS se kreslí ze součástek kategorie Elektrotechnika.'); return; }
   const warn = (pbcache.rats.length ? '<p style="color:#d92b2b">⚠ Nevedené spoje: ' + pbcache.rats.length + ' – doplňte je, nebo použijte propojky.</p>' : '') + (pbcache.bad.length ? '<p style="color:#d92b2b">⚠ Příliš malé izolační mezery: ' + pbcache.bad.length + ' (červené kroužky).</p>' : '');
-  const gm = P.growMap(sc, 0).minGap, warn2 = gm < 0.4 ? '<p style="color:#d92b2b">⚠ Nejmenší mezera mezi mědí různých spojů je jen ' + String(Math.round(gm * 100) / 100).replace('.', ',') + ' mm – při nažehlení se může slít. Odsuňte spoj nebo zvolte užší spoje.</p>' : '';
-  ask('<h2>Export k leptání</h2>' + warn + warn2 +
+  const sh = P.shortedPins(sc), warn3 = sh.length ? '<p style="color:#d92b2b">⚠ Spojené vývody už ve schématu: ' + sh.map(x => '<b>' + esc(x.name) + '</b> ' + esc(x.pins.join(' + '))).join(', ') + '. Na desce jsou proto propojené mědí – opravte zapojení ve schématu (vodič vedený přes svorku, překřížené vývody).</p>' : '';
+  const nbad = P.drc(sc).length, gm0 = P.growMap(sc, 0).minGap;
+  if (nbad || gm0 < 0.3) {
+    const r = await ask('<h2>Export k leptání</h2><p style="color:#d92b2b">⚠ Na desce je ' + Math.max(1, nbad) + ' míst s příliš malou izolační mezerou (červené kroužky) – spoj vede příliš blízko cizí plošky nebo cizího spoje. Po vyleptání by se tam kontakty spojily.</p>' + warn3 + '<p><b>Opravit</b> smaže takové spoje a znovu je natrasuje s předepsanou mezerou; co nepůjde vést, zůstane jako nevedený spoj (žlutá čára) – doplníte propojkou.</p>', [['no', 'Zrušit'], ['go', 'Exportovat i tak'], ['fix', 'Opravit']]);
+    if (r === 'fix') { pushUndo(); const f = P.fixClearance(doc, 4000); touch(); render(); hint('Opraveno: ' + f.removed + ' spojů přetrasováno' + (f.failed ? ', ' + f.failed + ' nevedených (doplňte propojkou)' : '') + (f.bad ? ', ⚠ zbývá ' + f.bad + ' míst' : ', mezery v pořádku') + '.'); return; }
+    if (r !== 'go') return;
+  }
+  const gm = gm0, warn2 = gm < 0.4 ? '<p style="color:#d92b2b">⚠ Nejmenší mezera mezi mědí různých spojů je jen ' + String(Math.round(gm * 100) / 100).replace('.', ',') + ' mm – při nažehlení se může slít. Odsuňte spoj nebo zvolte užší spoje.</p>' : '';
+  ask('<h2>Export k leptání</h2>' + warn + warn2 + warn3 +
     '<label>Výstup<select name="k"><option value="cu">Měď – motiv k leptání</option><option value="silk">Osazovací plán</option><option value="drill">Vrtací plán</option><option value="all">Vše (měď, osazovací a vrtací plán, kusovník)</option><option value="bom">Kusovník (text)</option></select></label>' +
     '<label>Zrcadlit<input type="checkbox" name="m" style="width:auto"></label>' +
     '<label>Rezerva na podleptání<select name="g"><option value="0">bez přídavku</option><option value="0.1" selected>+0,1 mm (doporučeno)</option><option value="0.2">+0,2 mm (slabší toner)</option></select></label>' +

@@ -60,6 +60,10 @@ Ze schématu z kategorie Elektrotechnika vznikne **jednovrstvá deska plošných
 - **Plošky a mezery:** průměr plošky se řídí roztečí – mezi sousedními ploškami zůstává ≥ 0,9 mm (rozteč 2,54 mm, např.
   TO-92 nebo DIP → plošky 1,64 mm). Přídavek na podleptání se u každého spoje a plošky omezí tak, aby k mědi jiného spoje
   zůstalo ≥ 0,5 mm; export upozorní, je-li někde mezera pod 0,4 mm.
+- **Kontrola před tiskem:** když spoj vede příliš blízko cizí plošky nebo cizího spoje (kontakty by se po vyleptání
+  spojily), export / tisk se zastaví a nabídne **Opravit** – takové spoje smaže a znovu natrasuje s předepsanou mezerou
+  (co nejde vést, zůstane pro propojku). Upozorní také na součástky, jejichž vývody jsou spojené už ve schématu
+  (např. B + E tranzistoru).
 - **Tisk schématu a jednopólového schématu** má maximální kontrast: šedé čáry a texty jsou čistě černé, světlé výplně bílé,
   barevné prvky (N, PE…) zůstávají. Realita se tiskne barevně jako obrázek.
   - Motiv mědi: bílé tečky ve ploškách označují středy děr pro vrtání. Pro nažehlení toneru i pro fotocestu tiskněte bez zrcadlení.

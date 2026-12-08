@@ -282,6 +282,30 @@ function validate(doc) {
   });
   return n;
 }
+// oprava izolačních mezer před tiskem: smaže spoje, které jsou blíž než CLR k cizí plošce nebo k cizímu spoji
+// (nebo spojují různé sítě), a znovu je natrasuje; co nejde vést, zůstane nevedené (propojky)
+function fixClearance(doc, budget) {
+  let removed = validate(doc);
+  const sc = scene(doc), pcb = doc.pcb, T = pcb.tracks.filter(t => !t.j), tn = T.map(t => [...trackNets(sc, t)][0] || null), drop = new Set();
+  for (let k = 0; k < T.length; k++) for (let m = k + 1; m < T.length; m++) {
+    if (drop.has(T[m]) || (tn[k] && tn[k] === tn[m])) continue; const w = T[k].w || pcb.tw, w2 = T[m].w || pcb.tw;
+    for (let i = 1; i < T[k].pts.length && !drop.has(T[m]); i++) for (let j = 1; j < T[m].pts.length; j++) if (segSeg(T[k].pts[i - 1], T[k].pts[i], T[m].pts[j - 1], T[m].pts[j]) - w / 2 - w2 / 2 < CLR - 0.05) { drop.add(T[m]); break; }
+  }
+  pcb.tracks = pcb.tracks.filter(t => !drop.has(t)); removed += drop.size;
+  const r = removed ? autoroute(doc, { budget: budget || 3000 }) : { failed: ratsnest(scene(doc)).length };
+  return { removed, failed: r.failed, bad: drc(scene(doc)).length };
+}
+// součástky, jejichž dva vývody jsou na stejné síti (u polovodičů téměř jistě chyba ve schématu)
+const SEMI = new Set(['npn', 'pnp', 'nmos', 'pmos', 'diode', 'led', 'zener', 'schottky']);
+function shortedPins(sc) {
+  const out = [];
+  for (const f of sc.fps) {
+    const d = ES.getDef(f.it.type); if (!(SEMI.has(d.sub) || f.base.lay === 'dip')) continue;
+    const by = new Map(); for (const a of f.abs) if (a.net) { if (!by.has(a.net)) by.set(a.net, []); by.get(a.net).push(a.lab || '?'); }
+    for (const labs of by.values()) if (labs.length > 1 && !(f.base.lay === 'dip' && labs.every(l => /^(GND|VCC|NC)$/i.test(l)))) out.push({ name: f.name, pins: labs });
+  }
+  return out;
+}
 // smaže spoje dotýkající se plošek dané součástky (před přetrasováním po přesunu)
 function detach(doc, uids) {
   const sc = scene(doc), pads = sc.pads.filter(q => uids.has(q.fp.it.uid)); let n = 0;
@@ -1077,5 +1101,5 @@ function fromFile(j, items) {
 }
 function hasData(p) { return !!(p && (Object.keys(p.pos).length || p.tracks.length)); }
 
-ES.PCB = { growMap, GROW_GAP, tidyPlace, optimize, autoplace, fpRect, SIZES, WIDTHS, G, IN, empty, base, footprint, netsOf, scene, sync, placeAll, autoroute, addJumpers, routePair, ratsnest, drc, validate, detach, draw, svg, bom, toFile, fromFile, hasData, rotP, trackNear, snapPad, segPt };
+ES.PCB = { fixClearance, shortedPins, growMap, GROW_GAP, tidyPlace, optimize, autoplace, fpRect, SIZES, WIDTHS, G, IN, empty, base, footprint, netsOf, scene, sync, placeAll, autoroute, addJumpers, routePair, ratsnest, drc, validate, detach, draw, svg, bom, toFile, fromFile, hasData, rotP, trackNear, snapPad, segPt };
 })(typeof window !== 'undefined' ? window : this);
