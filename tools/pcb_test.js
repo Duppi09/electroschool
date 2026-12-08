@@ -24,4 +24,9 @@ for (const f of arguments) {
 if (typeof benchDoc === 'function') { const d = benchDoc(); ES.PCB.sync(d); delete d.pcb._fresh; const r = ES.PCB.autoplace(d, { budget: 4000, fromSchema: false });
   ok(r.failed <= 6 && !ES.PCB.drc(ES.PCB.scene(d)).length, 'relé deska: nevedeno ' + r.failed);
   { const sc = ES.PCB.scene(d), K = sc.fps.filter(f => /^K\d/.test(f.name)); ok(K.every(f => (Math.abs(f.y - K[0].y) < 0.01 || Math.abs(f.x - K[0].x) < 0.01) && f.r === K[0].r), 'relé v jedné řadě, stejně natočená'); } print('Deska s relé: nevedeno ' + r.failed + ' z 41 spojů, ' + r.ms + ' ms'); }
+// plošky s roztečí 2,54 mm (TO-92) nesmí být blíž než 0,9 mm; přídavek na podleptání nesmí slít měď
+if (typeof benchDoc === 'function') { const d = benchDoc(); ES.PCB.sync(d); delete d.pcb._fresh; ES.PCB.autoplace(d, { budget: 1500, fromSchema: false }); const sc = ES.PCB.scene(d), q = sc.fps.find(f => /^Q/.test(f.name));
+  ok(q && Math.hypot(q.pads[0].x - q.pads[1].x, q.pads[0].y - q.pads[1].y) - 2 * q.pads[0].r >= 0.89, 'TO-92: mezera mezi ploškami ≥ 0,9 mm');
+  const G = ES.PCB.growMap(sc, 0.2); let after = Infinity; sc.pads.forEach((a, i) => sc.pads.forEach((b, j) => { if (j > i && !(a.net != null && a.net === b.net)) after = Math.min(after, Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r - G.pg[i] / 2 - G.pg[j] / 2); }));
+  ok(after >= Math.min(ES.PCB.GROW_GAP, G.minGap) - 0.001, 'přídavek na podleptání nezmenší mezeru pod 0,5 mm (' + after.toFixed(2) + ' mm)'); }
 print(bad ? 'CHYB: ' + bad : 'DPS OK');

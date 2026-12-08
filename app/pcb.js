@@ -79,7 +79,10 @@ function footprint(it, pcb, nets) {
   if (!pads.length) return null;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const q of pads) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
-  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, padD = Math.max(2.0, dr + 1.1);
+  // průměr plošky: nejméně vrták + 0,6 mm, ale mezi sousedními ploškami musí zůstat ≥ 0,9 mm mědi-volna
+  // (rozteč 2,54 mm → plošky 1,64 mm; jinak se při tonerovém přenosu a leptání slijí)
+  let dmin = Infinity; for (let i = 0; i < pads.length; i++) for (let j = i + 1; j < pads.length; j++) dmin = Math.min(dmin, Math.hypot(pads[i].x - pads[j].x, pads[i].y - pads[j].y));
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, padD = Math.round(Math.max(dr + 0.6, Math.min(Math.max(2.0, dr + 1.1), dmin - 0.9)) * 100) / 100;
   pads.forEach((q, i) => { q.x -= cx; q.y -= cy; q.d = dr; q.r = padD / 2; q.sq = i === 0; });
   // obrys pro osazovací potisk
   const w = x1 - x0, h = y1 - y0; let box;
@@ -984,6 +987,25 @@ function draw(c, sc, opt) {
 }
 
 // ---------------------------------------------------------------- export k leptání (SVG 1:1)
+// přídavek na podleptání po prvcích: spoj / ploška se rozšíří jen tolik, aby k mědi jiné sítě zůstalo ≥ GROW_GAP
+const GROW_GAP = 0.5;
+function growMap(sc, gw) {
+  const pcb = sc.pcb, T = pcb.tracks.filter(t => !t.j), tn = T.map(t => [...trackNets(sc, t)][0] || null), P = sc.pads;
+  const same = (a, b) => a != null && a === b, segs = T.map(t => { const a = []; for (let i = 1; i < t.pts.length; i++) a.push([t.pts[i - 1], t.pts[i]]); return a; });
+  const tw = k => T[k].w || pcb.tw;
+  const padGap = i => { const a = P[i]; let g = Infinity;
+    P.forEach((b, j) => { if (j !== i && !same(a.net, b.net)) g = Math.min(g, Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r); });
+    T.forEach((t, k) => { if (same(a.net, tn[k])) return; for (const [u, v] of segs[k]) g = Math.min(g, segPt(a.x, a.y, u[0], u[1], v[0], v[1]) - a.r - tw(k) / 2); });
+    return g; };
+  const trGap = k => { let g = Infinity;
+    P.forEach(a => { if (same(a.net, tn[k])) return; for (const [u, v] of segs[k]) g = Math.min(g, segPt(a.x, a.y, u[0], u[1], v[0], v[1]) - a.r - tw(k) / 2); });
+    T.forEach((t, m) => { if (m === k || same(tn[k], tn[m])) return; for (const [u, v] of segs[k]) for (const [c, e] of segs[m]) g = Math.min(g, segSeg(u, v, c, e) - tw(k) / 2 - tw(m) / 2); });
+    return g; };
+  const clamp = g => Math.max(0, Math.min(gw, g - GROW_GAP));
+  const pg = P.map((_, i) => gw ? clamp(padGap(i)) : 0), tg = T.map((_, k) => gw ? clamp(trGap(k)) : 0);
+  let minGap = Infinity; P.forEach((_, i) => { minGap = Math.min(minGap, padGap(i)); }); T.forEach((_, k) => { minGap = Math.min(minGap, trGap(k)); });
+  return { T, pg, tg, minGap, limited: pg.filter(g => g < gw).length + tg.filter(g => g < gw).length };
+}
 // grow = přídavek na podleptání (mm): spoje o grow širší, plošky o grow/2 větší – motiv pro leptání je sytě černý
 function svg(doc, kind, mirror, grow) {
   const sc = scene(doc), pcb = sc.pcb, W = pcb.W, H = pcb.H, m = 5, f2 = v => Math.round(v * 1000) / 1000, gw = kind === 'cu' ? (+grow || 0) : 0;
@@ -995,12 +1017,13 @@ function svg(doc, kind, mirror, grow) {
   s += '<g' + tf + (kind === 'cu' ? ' fill="#000" stroke="#000"' : '') + '>\n';
   if (kind === 'cu') {
     s += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="none" stroke="#000" stroke-width="0.15"/>\n';
-    for (const t of pcb.tracks) if (!t.j) s += '<polyline points="' + t.pts.map(p => f2(p[0]) + ',' + f2(p[1])).join(' ') + '" fill="none" stroke="#000" stroke-width="' + f2((t.w || pcb.tw) + gw) + '" stroke-linecap="round" stroke-linejoin="round"/>\n';
-    for (const q of sc.pads) {
-      const r = q.r + gw / 2;
+    const G = growMap(sc, gw);
+    G.T.forEach((t, k) => { s += '<polyline points="' + t.pts.map(p => f2(p[0]) + ',' + f2(p[1])).join(' ') + '" fill="none" stroke="#000" stroke-width="' + f2((t.w || pcb.tw) + G.tg[k]) + '" stroke-linecap="round" stroke-linejoin="round"/>\n'; });
+    sc.pads.forEach((q, i) => {
+      const r = q.r + G.pg[i] / 2;
       s += q.sq ? '<rect x="' + f2(q.x - r) + '" y="' + f2(q.y - r) + '" width="' + f2(2 * r) + '" height="' + f2(2 * r) + '" fill="#000"/>\n' : '<circle cx="' + f2(q.x) + '" cy="' + f2(q.y) + '" r="' + f2(r) + '" fill="#000"/>\n';
       s += '<circle cx="' + f2(q.x) + '" cy="' + f2(q.y) + '" r="0.35" fill="#fff"/>\n'; // středicí důlek pro vrtání
-    }
+    });
   } else if (kind === 'silk') {
     s += '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="none" stroke="#000" stroke-width="0.25"/>\n';
     for (const t of pcb.tracks) if (!t.j) s += '<polyline points="' + t.pts.map(p => f2(p[0]) + ',' + f2(p[1])).join(' ') + '" fill="none" stroke="#e8c9a6" stroke-width="' + (t.w || pcb.tw) + '" stroke-linecap="round" stroke-linejoin="round"/>\n';
@@ -1054,5 +1077,5 @@ function fromFile(j, items) {
 }
 function hasData(p) { return !!(p && (Object.keys(p.pos).length || p.tracks.length)); }
 
-ES.PCB = { tidyPlace, optimize, autoplace, fpRect, SIZES, WIDTHS, G, IN, empty, base, footprint, netsOf, scene, sync, placeAll, autoroute, addJumpers, routePair, ratsnest, drc, validate, detach, draw, svg, bom, toFile, fromFile, hasData, rotP, trackNear, snapPad, segPt };
+ES.PCB = { growMap, GROW_GAP, tidyPlace, optimize, autoplace, fpRect, SIZES, WIDTHS, G, IN, empty, base, footprint, netsOf, scene, sync, placeAll, autoroute, addJumpers, routePair, ratsnest, drc, validate, detach, draw, svg, bom, toFile, fromFile, hasData, rotP, trackNear, snapPad, segPt };
 })(typeof window !== 'undefined' ? window : this);
